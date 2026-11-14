@@ -70,11 +70,14 @@ pub const Type = union(enum(u8)) {
         };
     };
     pub const Function = struct {
-        name: ?Symbol,
+        definition: ComptimeValue.Function,
         parameter_types: []*Type,
         return_type: *Type,
         pub fn header(function: Function) FunctionHeader {
             return FunctionHeader{ .parameter_types = function.parameter_types, .return_type = function.return_type };
+        }
+        pub fn as_function_pointer(function: Function) FunctionPointer {
+            return FunctionPointer{ .parameter_types = function.parameter_types, .return_type = function.return_type };
         }
     };
     pub const FunctionPointer = struct {
@@ -196,6 +199,7 @@ pub const ComptimeValue = union(enum) {
         /// Guaranteed to be `Ast.FunctionLiteral`
         ast: *Ast.Node,
         name: ?Symbol,
+        function_index: u64,
     };
 };
 
@@ -211,7 +215,9 @@ pub const TypeHashTableLookup = struct {
         std.hash.autoHash(&hasher, t.tag());
         switch (t.*) {
             .@"struct" => @panic("Passed a struct type into hash"),
-            .function => @panic("Passed a function type into hash"),
+            .function => |function| {
+                return std.math.comptimeMod(function.definition.function_index, std.math.maxInt(u32));
+            },
             .pointer => |pointer| std.hash.autoHash(&hasher, @as(usize, @intFromPtr(pointer.child))),
             .slice => |slice| std.hash.autoHash(&hasher, @as(usize, @intFromPtr(slice.child))),
             .function_pointer => |fn_pointer| {
@@ -233,7 +239,9 @@ pub const TypeHashTableLookup = struct {
         if (t1.tag() != t2.tag()) return false;
         switch (t1.*) {
             .@"struct" => @panic("Passed a struct type into eql"),
-            .function => @panic("Passed a function type into hash"),
+            .function => |t1_function| {
+                return t1_function.definition.function_index == t2.function.definition.function_index;
+            },
             .pointer => |t1_pointer| return t1_pointer.child == t2.pointer.child,
             .slice => |t1_slice| return t1_slice.child == t2.slice.child,
             .function_pointer => |fn1| {
@@ -265,6 +273,7 @@ pub const TypeChecker = struct {
 
     /// Guaranteed to be 'function_header' when non-null.
     current_fn_header: ?*Ast.Node = null,
+    function_literals_count: u64 = 0,
 
     pub const TypeLookup = std.array_hash_map.Custom(*Type, void, TypeHashTableLookup, false);
 
@@ -640,9 +649,18 @@ pub const TypeChecker = struct {
             checker.current_fn_header = previous_fn_header;
         }
 
+        const function_comptime_value = ComptimeValue.Function{
+            .ast = node,
+            .name = null,
+            .function_index = get_fn_index: {
+                defer checker.function_literals_count += 1;
+                break :get_fn_index checker.function_literals_count;
+            },
+        };
+
         const function_literal_type: *Type = checker.type_id(.{
             .function = Type.Function{
-                .name = null,
+                .definition = function_comptime_value,
                 .parameter_types = parameter_types,
                 .return_type = return_type,
             },
@@ -651,10 +669,7 @@ pub const TypeChecker = struct {
         annotate(node, .{
             .type = function_literal_type,
             .value_kind = .non_lvalue,
-            .comptime_value = .{ .function = ComptimeValue.Function{
-                .ast = node,
-                .name = null,
-            } },
+            .comptime_value = .{ .function = function_comptime_value },
         });
     }
 
@@ -992,10 +1007,9 @@ pub const TypeChecker = struct {
 
     fn type_id(checker: *TypeChecker, typ: Type) *Type {
         switch (typ) {
-            .function,
             .@"struct",
             => {
-                // All structs and functions are of a unique type
+                // All structs are of a unique type
                 const typ_ptr: *Type = checker.arena.create(Type) catch |oom| oom_panic(oom);
                 typ_ptr.* = typ;
                 return typ_ptr;
@@ -1009,6 +1023,7 @@ pub const TypeChecker = struct {
             .pointer,
             .slice,
             .never,
+            .function,
             .function_pointer,
             => {
                 const gop = checker.types_lookup.getOrPut(checker.arena, @constCast(&typ)) catch |oom| oom_panic(oom);
