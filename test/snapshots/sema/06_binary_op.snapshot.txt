@@ -1,6 +1,6 @@
 [2:1-7:1][void] declaration(val) of 'main'
 ├─type: (not specified)
-└─init: [2:12-7:1][fn() void|fn main] function_literal
+└─init: [2:12-7:1][fn @main() void|fn @main] function_literal
         ├─header: [2:12-2:20] function_header 0 params
         │         └─return_type: [2:17-2:20][type|void] identifier 'void'
         └─body: [2:22-7:1][void] block with 4 statements:

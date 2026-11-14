@@ -1,6 +1,6 @@
 [2:1-5:1][void] declaration(val) of 'returnsVoid'
 ├─type: (not specified)
-└─init: [2:19-5:1][fn() void|fn returnsVoid] function_literal
+└─init: [2:19-5:1][fn @returnsVoid() void|fn @returnsVoid] function_literal
         ├─header: [2:19-2:28] function_header 0 params
         │         └─return_type: [2:25-2:28][type|void] identifier 'void'
         └─body: [2:30-5:1][void] block with 2 statements:
@@ -9,7 +9,7 @@
                      └─expr: [4:12-4:13][void] block with 0 statements
 [7:1-9:1][void] declaration(val) of 'returnsI64'
 ├─type: (not specified)
-└─init: [7:18-9:1][fn() i64|fn returnsI64] function_literal
+└─init: [7:18-9:1][fn @returnsI64() i64|fn @returnsI64] function_literal
         ├─header: [7:18-7:25] function_header 0 params
         │         └─return_type: [7:23-7:25][type|i64] identifier 'i64'
         └─body: [7:27-9:1][void] block with 1 statement:
@@ -17,7 +17,7 @@
                      └─expr: [8:12-8:13][i64|10] integer_literal '10'
 [11:1-13:1][void] declaration(val) of 'returnAsExpression'
 ├─type: (not specified)
-└─init: [11:26-13:1][fn() void|fn returnAsExpression] function_literal
+└─init: [11:26-13:1][fn @returnAsExpression() void|fn @returnAsExpression] function_literal
         ├─header: [11:26-11:34] function_header 0 params
         │         └─return_type: [11:31-11:34][type|void] identifier 'void'
         └─body: [11:36-13:1][void] block with 1 statement:
@@ -30,7 +30,7 @@
                              └─0: [12:24-12:29][never] return_statement
 [16:1-16:18][void] declaration(val) of 'main'
 ├─type: (not specified)
-└─init: [16:12-16:18][fn() void|fn main] function_literal
+└─init: [16:12-16:18][fn @main() void|fn @main] function_literal
         ├─header: [16:12-16:15] function_header 0 params
         │         └─return_type: implicit void
         └─body: [16:17-16:18][void] block with 0 statements

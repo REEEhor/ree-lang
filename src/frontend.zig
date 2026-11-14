@@ -1059,11 +1059,13 @@ fn print_node(printer: *AstPrinter, node: *Ast.Node) !void {
 
 fn print_comptime_value(printer: *AstPrinter, comptime_value: sema_module.ComptimeValue) !void {
     switch (comptime_value) {
-        .function => |function| {
-            if (function.name) |name| {
-                try printer.out.print("fn {s}", .{printer.checker.?.get_symbol_text(name)});
+        .function => |fn_id| {
+            const checker = printer.checker.?;
+            const fn_def = checker.get_fn(fn_id);
+            if (fn_def.name) |name| {
+                try printer.out.print("fn @{s}", .{checker.get_symbol_text(name)});
             } else {
-                try printer.out.print("fn anon", .{});
+                try printer.out.print("fn @anon{d}", .{fn_def.id.index});
             }
         },
         .integer => |value| try printer.out.print("{d}", .{value}),

@@ -1,7 +1,7 @@
 [2:1-5:2][void] declaration(val) of 'main'
 ├─type: (not specified)
-└─init: [2:12-5:2][fn() void|fn main] parentheses
-        └─in: [2:13-5:1][fn() void|fn anon] function_literal
+└─init: [2:12-5:2][fn @main() void|fn @main] parentheses
+        └─in: [2:13-5:1][fn @main() void|fn @main] function_literal
               ├─header: [2:13-2:25] function_header 0 params
               │         └─return_type: [2:18-2:25][type|void] parentheses
               │                        └─in: [2:19-2:24][type|void] parentheses

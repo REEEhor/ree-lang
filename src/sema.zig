@@ -47,7 +47,7 @@ pub const Type = union(enum(u8)) {
     pointer: Pointer,
     slice: Slice,
     @"struct": Struct,
-    function: Function,
+    function: FunctionId,
     function_pointer: FunctionPointer,
 
     pub fn tag(info: Type) Tag {
@@ -69,25 +69,7 @@ pub const Type = union(enum(u8)) {
             type: *Type,
         };
     };
-    pub const Function = struct {
-        definition: ComptimeValue.Function,
-        parameter_types: []*Type,
-        return_type: *Type,
-        pub fn header(function: Function) FunctionHeader {
-            return FunctionHeader{ .parameter_types = function.parameter_types, .return_type = function.return_type };
-        }
-        pub fn as_function_pointer(function: Function) FunctionPointer {
-            return FunctionPointer{ .parameter_types = function.parameter_types, .return_type = function.return_type };
-        }
-    };
     pub const FunctionPointer = struct {
-        parameter_types: []*Type,
-        return_type: *Type,
-        pub fn header(function_ptr: FunctionPointer) FunctionHeader {
-            return FunctionHeader{ .parameter_types = function_ptr.parameter_types, .return_type = function_ptr.return_type };
-        }
-    };
-    pub const FunctionHeader = struct {
         parameter_types: []*Type,
         return_type: *Type,
     };
@@ -190,17 +172,10 @@ pub const ComptimeValue = union(enum) {
     void,
     integer: Integer,
     type: *Type,
-    function: Function,
+    function: FunctionId,
     boolean: bool,
 
     pub const Integer = i64;
-
-    pub const Function = struct {
-        /// Guaranteed to be `Ast.FunctionLiteral`
-        ast: *Ast.Node,
-        name: ?Symbol,
-        function_index: u64,
-    };
 };
 
 pub const ValueKind = enum {
@@ -215,9 +190,7 @@ pub const TypeHashTableLookup = struct {
         std.hash.autoHash(&hasher, t.tag());
         switch (t.*) {
             .@"struct" => @panic("Passed a struct type into hash"),
-            .function => |function| {
-                return std.math.comptimeMod(function.definition.function_index, std.math.maxInt(u32));
-            },
+            .function => |fn_id| std.hash.autoHash(&hasher, fn_id),
             .pointer => |pointer| std.hash.autoHash(&hasher, @as(usize, @intFromPtr(pointer.child))),
             .slice => |slice| std.hash.autoHash(&hasher, @as(usize, @intFromPtr(slice.child))),
             .function_pointer => |fn_pointer| {
@@ -239,9 +212,7 @@ pub const TypeHashTableLookup = struct {
         if (t1.tag() != t2.tag()) return false;
         switch (t1.*) {
             .@"struct" => @panic("Passed a struct type into eql"),
-            .function => |t1_function| {
-                return t1_function.definition.function_index == t2.function.definition.function_index;
-            },
+            .function => |t1_function_id| return t1_function_id == t2.function,
             .pointer => |t1_pointer| return t1_pointer.child == t2.pointer.child,
             .slice => |t1_slice| return t1_slice.child == t2.slice.child,
             .function_pointer => |fn1| {
@@ -261,6 +232,31 @@ pub const TypeHashTableLookup = struct {
     }
 };
 
+pub const FunctionId = packed struct {
+    index: u32,
+    pub fn as_int(id: FunctionId) u32 {
+        return id.index;
+    }
+    pub fn from_int(int: u32) FunctionId {
+        return .{ .index = int };
+    }
+};
+pub const FunctionDefinition = struct {
+    parameter_types: []*Type,
+    return_type: *Type,
+    name: ?Symbol,
+    /// Guaranteed to be `Ast.FunctionLiteral`
+    ast: *Ast.Node,
+};
+pub const FunctionDefinitionWithId = struct {
+    parameter_types: []*Type,
+    return_type: *Type,
+    name: ?Symbol,
+    /// Guaranteed to be `Ast.FunctionLiteral`
+    ast: *Ast.Node,
+    id: FunctionId,
+};
+
 pub const TypeChecker = struct {
     arena: std.mem.Allocator,
 
@@ -273,7 +269,7 @@ pub const TypeChecker = struct {
 
     /// Guaranteed to be 'function_header' when non-null.
     current_fn_header: ?*Ast.Node = null,
-    function_literals_count: u64 = 0,
+    function_definitions: std.ArrayList(FunctionDefinition) = .empty,
 
     pub const TypeLookup = std.array_hash_map.Custom(*Type, void, TypeHashTableLookup, false);
 
@@ -284,6 +280,24 @@ pub const TypeChecker = struct {
             InnerError.already_reported => return error.type_check,
             InnerError.TODO => return error.TODO,
         };
+    }
+
+    pub fn get_fn_ptr(checker: TypeChecker, fn_id: FunctionId) *FunctionDefinition {
+        return &checker.function_definitions.items[fn_id.index];
+    }
+    pub fn get_fn(checker: TypeChecker, fn_id: FunctionId) FunctionDefinitionWithId {
+        const definition = checker.function_definitions.items[fn_id.index];
+        return FunctionDefinitionWithId{
+            .parameter_types = definition.parameter_types,
+            .return_type = definition.return_type,
+            .ast = definition.ast,
+            .name = definition.name,
+            .id = .from_int(@intCast(checker.function_definitions.items.len)),
+        };
+    }
+    pub fn register_fn(checker: *TypeChecker, fn_def: FunctionDefinition) FunctionId {
+        checker.function_definitions.append(checker.arena, fn_def) catch |oom| oom_panic(oom);
+        return .from_int(@intCast(checker.function_definitions.items.len - 1));
     }
 
     fn analyze(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
@@ -363,9 +377,12 @@ pub const TypeChecker = struct {
 
     fn analyze_function_call(checker: *TypeChecker, node: *Ast.Node, function_call: Ast.FunctionCall) InnerError!void {
         try checker.analyze(function_call.function);
-        const header: Type.FunctionHeader = switch (function_call.function.type.?.*) {
-            .function => |function| function.header(),
-            .function_pointer => |function_ptr| function_ptr.header(),
+        const parameter_types: []*Type, const return_type: *Type = switch (function_call.function.type.?.*) {
+            .function => |fn_id| blk: {
+                const fn_def = checker.get_fn(fn_id);
+                break :blk .{ fn_def.parameter_types, fn_def.return_type };
+            },
+            .function_pointer => |function_ptr| .{ function_ptr.parameter_types, function_ptr.return_type },
             else => |*unexpected_type| {
                 const loc = checker.ast.loc_of(function_call.function);
                 checker.reporter.err(.loc(loc), "This expression has the type '{f}', which cannot be called as a function.", .{checker.fmt_type(unexpected_type)});
@@ -375,13 +392,13 @@ pub const TypeChecker = struct {
 
         var got_arguments_error: bool = false;
 
-        if (header.parameter_types.len != function_call.args.len) {
+        if (parameter_types.len != function_call.args.len) {
             const loc = checker.ast.loc_of(node);
-            checker.reporter.err(.loc(loc), "There are {d} arguments, but the function expects {d}.", .{ header.parameter_types.len, function_call.args.len });
+            checker.reporter.err(.loc(loc), "There are {d} arguments, but the function expects {d}.", .{ parameter_types.len, function_call.args.len });
             got_arguments_error = true;
         }
-        const len = @min(function_call.args.len, header.parameter_types.len);
-        for (function_call.args[0..len], header.parameter_types[0..len]) |*argument, expected_type| {
+        const len = @min(function_call.args.len, parameter_types.len);
+        for (function_call.args[0..len], parameter_types[0..len]) |*argument, expected_type| {
             try checker.analyze(argument);
             checker.check_implicit_typecast(expected_type, argument) catch |err| {
                 if (err == InnerError.already_reported) {
@@ -397,7 +414,8 @@ pub const TypeChecker = struct {
 
         if (got_arguments_error) {
             if (function_call.function.comptime_value) |function| {
-                const definition_header = function.function.ast.data.function_literal.header;
+                const fn_def = checker.get_fn(function.function);
+                const definition_header = fn_def.ast.data.function_literal.header;
                 const loc = checker.ast.loc_of(definition_header);
                 checker.reporter.help(.loc(loc), "The function is defined here:", .{});
             }
@@ -405,7 +423,7 @@ pub const TypeChecker = struct {
         }
 
         annotate(node, .{
-            .type = header.return_type,
+            .type = return_type,
             .value_kind = .non_lvalue,
             .comptime_value = null,
         });
@@ -649,27 +667,19 @@ pub const TypeChecker = struct {
             checker.current_fn_header = previous_fn_header;
         }
 
-        const function_comptime_value = ComptimeValue.Function{
+        const fn_id: FunctionId = checker.register_fn(FunctionDefinition{
             .ast = node,
+            .parameter_types = parameter_types,
+            .return_type = return_type,
             .name = null,
-            .function_index = get_fn_index: {
-                defer checker.function_literals_count += 1;
-                break :get_fn_index checker.function_literals_count;
-            },
-        };
-
-        const function_literal_type: *Type = checker.type_id(.{
-            .function = Type.Function{
-                .definition = function_comptime_value,
-                .parameter_types = parameter_types,
-                .return_type = return_type,
-            },
         });
+
+        const function_literal_type: *Type = checker.type_id(.{ .function = fn_id });
 
         annotate(node, .{
             .type = function_literal_type,
             .value_kind = .non_lvalue,
-            .comptime_value = .{ .function = function_comptime_value },
+            .comptime_value = .{ .function = fn_id },
         });
     }
 
@@ -716,7 +726,6 @@ pub const TypeChecker = struct {
 
             // Assign names to things that expect it.
             if (initial_value_node.comptime_value) |*value| {
-                comptime_value = value.*;
                 switch (value.*) {
                     .void, .integer, .boolean => {
                         // Do nothing
@@ -727,10 +736,12 @@ pub const TypeChecker = struct {
                         },
                         else => {},
                     },
-                    .function => |*function| {
-                        if (function.name == null) function.name = identifier;
+                    .function => |fn_id| {
+                        const fn_def: *FunctionDefinition = checker.get_fn_ptr(fn_id);
+                        if (fn_def.name == null) fn_def.name = identifier;
                     },
                 }
+                comptime_value = value.*;
             }
 
             // Deduce declaration type
@@ -971,17 +982,27 @@ pub const TypeChecker = struct {
                     }
                     try w.print(") {f}", .{self.checker.fmt_type(function_ptr.return_type)});
                 },
-                .function => |function| {
-                    // TODO: Make this into something like:
-                    //          fn @anon32(i64, bool) void
-                    //       or:
-                    //          fn @main(i64, bool) void
-                    try w.print("fn(", .{});
-                    for (function.parameter_types, 0..) |parameter_type, idx| {
+                .function => |fn_id| {
+                    // We print function types in this format:
+                    //      fn @anon32 (i64, bool) void
+                    // or:
+                    //      fn @main (i64, bool) void
+                    try w.print("fn", .{});
+
+                    const fn_def = self.checker.get_fn(fn_id);
+                    if (fn_def.name) |fn_name_symbol| {
+                        const fn_name: []const u8 = self.checker.get_symbol_text(fn_name_symbol);
+                        try w.print(" @{s}", .{fn_name});
+                    } else {
+                        try w.print(" @anon{d}", .{fn_def.id.index});
+                    }
+
+                    try w.print("(", .{});
+                    for (fn_def.parameter_types, 0..) |parameter_type, idx| {
                         if (idx != 0) try w.print(", ", .{});
                         try w.print("{f}", .{self.checker.fmt_type(parameter_type)});
                     }
-                    try w.print(") {f}", .{self.checker.fmt_type(function.return_type)});
+                    try w.print(") {f}", .{self.checker.fmt_type(fn_def.return_type)});
                 },
                 .slice => |slice| {
                     try w.print("[]{f}", .{self.checker.fmt_type(slice.child)});
