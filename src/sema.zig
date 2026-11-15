@@ -326,6 +326,7 @@ pub const TypeChecker = struct {
                     .comptime_value = parentheses.inner.comptime_value,
                 });
             },
+            .type_function_ptr => try checker.analyze_function_pointer_type(node),
 
             // Types
             .type_slice => |type_slice| try checker.analyze_type_slice(node, type_slice),
@@ -336,6 +337,31 @@ pub const TypeChecker = struct {
                 return InnerError.already_reported;
             },
         }
+    }
+
+    fn analyze_function_pointer_type(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+        const header_node = node.data.type_function_ptr.header;
+        const header: *Ast.FunctionHeader = header_node.data.function_header;
+
+        const parameter_types: []*Type = checker.arena.alloc(*Type, header.params.len) catch |oom| oom_panic(oom);
+        for (header.params, parameter_types) |*param_node, *result_param_type| {
+            result_param_type.* = try checker.analyze_type(param_node.data.parameter.type);
+        }
+        var return_type: *Type = checker.type_id(.void);
+        if (header.return_type) |explicit_return_type| {
+            return_type = try checker.analyze_type(explicit_return_type);
+        }
+
+        const function_pointer_type: *Type = checker.type_id(.{ .function_pointer = .{
+            .parameter_types = parameter_types,
+            .return_type = return_type,
+        } });
+
+        annotate(node, .{
+            .type = checker.type_id(.type),
+            .value_kind = .non_lvalue,
+            .comptime_value = .{ .type = function_pointer_type },
+        });
     }
 
     fn analyze_root(checker: *TypeChecker, node: *Ast.Node, root: Ast.Root) InnerError!void {

@@ -1,3 +1,5 @@
+//!  TODO: Allow left-out parameter identifiers in function headers
+
 const std = @import("std");
 const assert = std.debug.assert;
 
@@ -543,7 +545,7 @@ pub const Ast = struct {
 
         // === Types ===
         type_slice: TypeSlice,
-        type_function: struct {
+        type_function_ptr: struct {
             /// Guaranteed to be `function_header`
             header: *Node,
         },
@@ -1018,7 +1020,7 @@ fn print_node(printer: *AstPrinter, node: *Ast.Node) !void {
                 try print_node(printer, field.type);
             }
         },
-        .type_function => |info| {
+        .type_function_ptr => |info| {
             continue :print_node_data info.header.data;
         },
         .function_header => |info| {
@@ -1754,7 +1756,7 @@ pub const Parser = struct {
                     if (self.peek_token().tag != .@"{") should_parse_body = false;
 
                     if (!should_parse_body) {
-                        const fn_type = Ast.NodeData{ .type_function = .{ .header = try self.box(header) } };
+                        const fn_type = Ast.NodeData{ .type_function_ptr = .{ .header = try self.box(header) } };
                         break :parse_fn_type_or_fn_literal Ast.Node.init(span_of(header), fn_type);
                     }
 

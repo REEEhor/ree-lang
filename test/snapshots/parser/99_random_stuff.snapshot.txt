@@ -17,7 +17,7 @@
         │         │         └─type: [9:17-9:19] identifier 'i32'
         │         └─return_type: [9:23-9:30] parentheses
         │                        └─in: [9:24-9:29] parentheses
-        │                              └─in: [9:25-9:28] type_function 0 params
+        │                              └─in: [9:25-9:28] type_function_ptr 0 params
         │                                    └─return_type: implicit void
         └─body: [9:32-25:1] block (expr) with 6 statements:
                 ├─0: [10:5-10:31] declaration(var) of 'x'
