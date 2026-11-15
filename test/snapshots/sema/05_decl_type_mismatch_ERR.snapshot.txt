@@ -5,7 +5,7 @@ Type mismatch, expected 'i64', got 'bool'.
    |
  3 |     var x: i64 = true;
    |                  ^^^^
-[ERROR at <source>:3:12]
+[HELP at <source>:3:12]
 Type 'i64' required from here:
    |
  3 |     var x: i64 = true;

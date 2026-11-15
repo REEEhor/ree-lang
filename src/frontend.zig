@@ -1,5 +1,3 @@
-//!  TODO: Allow left-out parameter identifiers in function headers
-
 const std = @import("std");
 const assert = std.debug.assert;
 
@@ -431,6 +429,9 @@ pub const TokenId = packed struct {
     pub fn plus(token_id: TokenId, amount: IndexRepr) TokenId {
         return TokenId{ .index = token_id.index + amount };
     }
+    pub fn minus(token_id: TokenId, amount: IndexRepr) TokenId {
+        return TokenId{ .index = token_id.index - amount };
+    }
 
     pub const IndexRepr = u32;
     pub const max_index = std.math.maxInt(IndexRepr);
@@ -631,7 +632,7 @@ pub const Ast = struct {
     };
 
     pub const Parameter = struct {
-        identifier: TokenId,
+        identifier: ?TokenId,
         type: *Node,
     };
 
@@ -1049,7 +1050,11 @@ fn print_node(printer: *AstPrinter, node: *Ast.Node) !void {
         },
         .parameter => |info| {
             // 'someVariable'
-            try out.print(" '{GREEN}{s}{RESET}'\n", .{ast.text_at(info.identifier)});
+            if (info.identifier) |identifier| {
+                try out.print(" '{GREEN}{s}{RESET}'\n", .{ast.text_at(identifier)});
+            } else {
+                try out.print(" (no identifier)\n", .{});
+            }
 
             const ch = try start_child(printer, .last, "type", .{});
             defer ch.end_child();
@@ -1412,7 +1417,7 @@ pub const Parser = struct {
 
         const identifier_token: TokenWithId = try self.advance_token_expect(.identifier);
 
-        const explicit_type: ?Ast.Node = if (self.eat_token(.@":") != null) blk: {
+        const explicit_type: ?Ast.Node = if (self.try_matching_token(.@":") != null) blk: {
             break :blk try self.parse_expression(.{ .min_bp = 0 });
         } else null;
 
@@ -1471,7 +1476,7 @@ pub const Parser = struct {
     }
 
     ///```
-    /// '('  ( Identifier ':' Expr ),*  ','? ')'
+    /// '('  (     ( Identifier ':' )? Expr     ),*  ','? ')'
     ///```
     fn parse_parameter_list(self: *Parser) InnerError![]Ast.Node {
         var params = std.ArrayList(Ast.Node).empty;
@@ -1485,12 +1490,16 @@ pub const Parser = struct {
                 _ = try self.advance_token_expect(.@",");
                 if (self.peek_token().tag == .@")") break; // Trailing comma detected
             }
-            const identifier = try self.advance_token_expect(.identifier);
-            _ = try self.advance_token_expect(.@":");
+
+            var identifier_token: ?TokenId = null;
+            if (self.try_matching_tokens(&.{ .identifier, .@":" })) {
+                identifier_token = self.next_token_id.minus(2);
+            }
+
             const type_expr: Ast.Node = try self.parse_expression(.{ .min_bp = 0 });
 
-            const param = Ast.Node.init(span_surrounding(identifier, type_expr), .{
-                .parameter = Ast.Parameter{ .identifier = identifier.id, .type = try self.box(type_expr) },
+            const param = Ast.Node.init(span_surrounding_optional_start(identifier_token, type_expr), .{
+                .parameter = Ast.Parameter{ .identifier = identifier_token, .type = try self.box(type_expr) },
             });
             try params.append(self.arena, param);
         }
@@ -1609,7 +1618,7 @@ pub const Parser = struct {
                     }
                     return Reported.already_reported;
                 }
-                while (self.eat_token(.@";") != null) {}
+                while (self.try_matching_token(.@";") != null) {}
                 if (self.peek_token().tag == .@"}") {
                     // We have just parsed the tokens '; }' => the last statement has a ';' after it.
                     break :parse_statements false;
@@ -1734,7 +1743,7 @@ pub const Parser = struct {
 
                     var span_end = span_of(then_branch).end;
                     const else_branch: ?Ast.Node = then_branch: {
-                        _ = self.eat_token(.kw_else) orelse break :then_branch null;
+                        _ = self.try_matching_token(.kw_else) orelse break :then_branch null;
                         const else_branch = try self.parse_non_decl_statement();
                         span_end = span_of(else_branch).end;
                         break :then_branch else_branch;
@@ -1778,7 +1787,7 @@ pub const Parser = struct {
                         .@";", .@",", .@")", .@"}" => {},
                         else => return_value = try self.parse_expression(.{ .min_bp = 0 }),
                     }
-                    const span = span_surrounding_optional(return_keyword, return_value);
+                    const span = span_surrounding_optional_end(return_keyword, return_value);
                     const return_expression = Ast.Return{ .return_value = try self.box_optional(return_value) };
                     break :parse_atom Ast.Node.init(span, .{ .return_statement = return_expression });
                 },
@@ -1803,7 +1812,7 @@ pub const Parser = struct {
                 inline .@"[" => |op_token_tag| {
                     const open_bracket = token;
                     _ = try self.advance_token_expect(.@"]");
-                    const const_token: ?TokenId = if (self.eat_token(.kw_const)) |tok| tok.id else null;
+                    const const_token: ?TokenId = if (self.try_matching_token(.kw_const)) |tok| tok.id else null;
                     const binding_power = prefix_binding_power(op_token_tag);
                     const child_type: Ast.Node = try self.parse_expression(.{ .min_bp = binding_power.right });
                     const span = span_surrounding(open_bracket, child_type);
@@ -1813,7 +1822,7 @@ pub const Parser = struct {
                 // Parse 'pointer-to' operator. Either for a type (such as `^i32`) or for a expression (such as `^x`)
                 inline .@"^" => |op_token_tag| {
                     const caret = token;
-                    const const_token: ?TokenId = if (self.eat_token(.kw_const)) |tok| tok.id else null;
+                    const const_token: ?TokenId = if (self.try_matching_token(.kw_const)) |tok| tok.id else null;
                     const binding_power = prefix_binding_power(comptime op_token_tag);
                     const child: Ast.Node = try self.parse_expression(.{ .min_bp = binding_power.right });
                     const span = span_surrounding(caret, child);
@@ -2062,7 +2071,24 @@ pub const Parser = struct {
         };
     }
 
-    fn eat_token(self: *Parser, expected_tag: Token.Tag) ?TokenWithId {
+    fn try_matching_tokens(self: *Parser, expected_tags: []const Token.Tag) bool {
+        if (self.next_token_id.index + expected_tags.len >= self.tokens.len) {
+            return false;
+        }
+
+        const upcoming_tokens = self.tokens[self.next_token_id.index..][0..expected_tags.len];
+        for (upcoming_tokens, expected_tags) |actual_token, expected_tag| {
+            if (actual_token.tag != expected_tag) {
+                return false;
+            }
+        }
+
+        self.next_token_id.index += @intCast(expected_tags.len);
+
+        return true;
+    }
+
+    fn try_matching_token(self: *Parser, expected_tag: Token.Tag) ?TokenWithId {
         const token = self.peek_token();
         if (token.tag == expected_tag) {
             _ = self.advance_token();
@@ -2150,14 +2176,14 @@ pub fn span_surrounding(start_any: anytype, end_any: anytype) TokenSpan {
     return TokenSpan.init(start.start, end.end);
 }
 
-pub fn span_surrounding_optional(start_any: anytype, maybe_end_any: anytype) TokenSpan {
-    const end_any = maybe_end_any orelse {
-        return span_of(start_any);
-    };
+pub fn span_surrounding_optional_end(start_any: anytype, maybe_end_any: anytype) TokenSpan {
+    const end_any = maybe_end_any orelse return span_of(start_any);
+    return span_surrounding(start_any, end_any);
+}
 
-    const start: TokenSpan = span_of(start_any);
-    const end: TokenSpan = span_of(end_any);
-    return TokenSpan.init(start.start, end.end);
+pub fn span_surrounding_optional_start(maybe_start_any: anytype, end_any: anytype) TokenSpan {
+    const start_any = maybe_start_any orelse return span_of(end_any);
+    return span_surrounding(start_any, end_any);
 }
 
 pub fn span_of(any: anytype) TokenSpan {

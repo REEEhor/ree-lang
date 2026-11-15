@@ -1,0 +1,17 @@
+
+val BoolPtr = ^bool;
+
+val fun1: fn() = fn() {};
+
+val fun2: fn(a: i64) = fn(a: i64) {};
+val fun3: fn(i64) void = fun2;
+
+val fun4: fn(b: BoolPtr) = fn(b: BoolPtr) void {};
+val fun5: fn(BoolPtr) = fun4;
+
+val fun6 = fn(c: i64) ^i64 {};
+val fun7: fn(d: ((i64))) (((^i64))) = fun6;
+
+val main = fn() {};
+
+

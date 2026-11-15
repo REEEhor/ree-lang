@@ -292,7 +292,7 @@ pub const TypeChecker = struct {
             .return_type = definition.return_type,
             .ast = definition.ast,
             .name = definition.name,
-            .id = .from_int(@intCast(checker.function_definitions.items.len)),
+            .id = fn_id,
         };
     }
     pub fn register_fn(checker: *TypeChecker, fn_def: FunctionDefinition) FunctionId {
@@ -474,7 +474,7 @@ pub const TypeChecker = struct {
             break :actual_return_type return_value_node.type.?;
         };
 
-        if (!is_implicit_cast_possible(.{ .to = expected_return_type, .from = actual_return_type })) {
+        if (!checker.is_implicit_cast_possible(.{ .to = expected_return_type, .from = actual_return_type })) {
             checker.reporter.err(.loc(checker.ast.loc_of(node)), "Returning '{f}' from a function with return type '{f}'.", .{ checker.fmt_type(actual_return_type), checker.fmt_type(expected_return_type) });
             if (fn_header.return_type) |return_type_decl| {
                 checker.reporter.help(.loc(checker.ast.loc_of(return_type_decl)), "Return type '{f}' is declared here:", .{checker.fmt_type(expected_return_type)});
@@ -663,7 +663,12 @@ pub const TypeChecker = struct {
             const parameters_type: *Type = parameter.type.comptime_value.?.type;
             result_parameter_type.* = parameters_type;
 
-            const identifier: Symbol = checker.get_symbol(parameter.identifier);
+            const identifier_token: frontend.TokenId = parameter.identifier orelse {
+                // The parameter is unnamed.
+                continue;
+            };
+            const identifier: Symbol = checker.get_symbol(identifier_token);
+
             const data: LexicalContext.SymbolData = .init(parameters_type, parameter_node, null);
             const register_result = checker.lexical_context.register_symbol(identifier, data) catch |oom| oom_panic(oom);
             switch (register_result) {
@@ -671,10 +676,10 @@ pub const TypeChecker = struct {
                 .duplicate => |duplicate| {
                     const identifier_text = checker.get_symbol_text(identifier);
                     if (duplicate.declaration_node) |decl_node| {
-                        checker.reporter.err(.loc(checker.ast.loc_of(parameter.identifier)), "Duplicate parameter '{s}'.", .{identifier_text});
+                        checker.reporter.err(.loc(checker.ast.loc_of(identifier_token)), "Duplicate parameter '{s}'.", .{identifier_text});
                         checker.reporter.err(.loc(checker.ast.loc_of(decl_node)), "Parameter with the identifier '{s}' has already been declared here:", .{identifier_text});
                     } else {
-                        checker.reporter.err(.loc(checker.ast.loc_of(parameter.identifier)), "Parameter '{s}' shadows a builtin with the same name.", .{identifier_text});
+                        checker.reporter.err(.loc(checker.ast.loc_of(identifier_token)), "Parameter '{s}' shadows a builtin with the same name.", .{identifier_text});
                     }
                     return InnerError.already_reported;
                 },
@@ -763,8 +768,19 @@ pub const TypeChecker = struct {
                         else => {},
                     },
                     .function => |fn_id| {
-                        const fn_def: *FunctionDefinition = checker.get_fn_ptr(fn_id);
-                        if (fn_def.name == null) fn_def.name = identifier;
+                        // The function can get name only if the declaration type was NOT specified.
+                        // For example:
+                        // ```
+                        //      val myFoo: fn(bool) void  =  fn(b: bool) void {};
+                        //                                   ^~~~~~~~~~~~~~~~~~~~ anonymous (unnamed) function
+                        //
+                        //      val myBar                 =  fn(b: bool) void {};
+                        //                                   ^~~~~~~~~~~~~~~~~~~~ function named 'myBar'
+                        // ```
+                        if (declaration.explicit_type == null) {
+                            const fn_def: *FunctionDefinition = checker.get_fn_ptr(fn_id);
+                            if (fn_def.name == null) fn_def.name = identifier;
+                        }
                     },
                 }
                 comptime_value = value.*;
@@ -784,7 +800,7 @@ pub const TypeChecker = struct {
         if (declaration.inital_value) |initial_value| {
             checker.check_implicit_typecast(decl_type, initial_value) catch |err| {
                 const loc = checker.ast.loc_of(declaration.explicit_type.?);
-                checker.reporter.err(.loc(loc), "Type '{f}' required from here:", .{checker.fmt_type(decl_type)});
+                checker.reporter.help(.loc(loc), "Type '{f}' required from here:", .{checker.fmt_type(decl_type)});
                 return err;
             };
         }
@@ -823,11 +839,22 @@ pub const TypeChecker = struct {
         });
     }
 
-    fn is_implicit_cast_possible(options: struct { to: *Type, from: *Type }) bool {
-        if (options.from == options.to) return true;
+    fn is_implicit_cast_possible(checker: *TypeChecker, options: struct { to: *Type, from: *Type }) bool {
+        const to = options.to;
+        const from = options.from;
+
+        if (from == to) return true;
 
         // The 'never' type coerces into any other type.
-        if (options.from.* == .never) return true;
+        if (from.* == .never) return true;
+
+        // Functions can coerce into function pointers.
+        if (from.* == .function and to.* == .function_pointer) {
+            const def = checker.get_fn(from.function);
+            const ptr = to.function_pointer;
+            if (ptr.return_type != def.return_type) return false;
+            return std.mem.eql(*Type, def.parameter_types, ptr.parameter_types);
+        }
 
         // TODO: We should handle different integer types with implicit casting, if we end-up with multiple integer types
 
@@ -839,7 +866,7 @@ pub const TypeChecker = struct {
         destination_type: *Type,
         source: *Ast.Node,
     ) InnerError!void {
-        if (is_implicit_cast_possible(.{ .from = source.type.?, .to = destination_type })) {
+        if (checker.is_implicit_cast_possible(.{ .from = source.type.?, .to = destination_type })) {
             return;
         }
 
@@ -896,8 +923,8 @@ pub const TypeChecker = struct {
             .cmp_neq,
             => {
                 // TODO: Invoke peer-type resolution here
-                const one_way = is_implicit_cast_possible(.{ .from = rhs.type.?, .to = lhs.type.? });
-                const other_way = is_implicit_cast_possible(.{ .to = rhs.type.?, .from = lhs.type.? });
+                const one_way = checker.is_implicit_cast_possible(.{ .from = rhs.type.?, .to = lhs.type.? });
+                const other_way = checker.is_implicit_cast_possible(.{ .to = rhs.type.?, .from = lhs.type.? });
                 if (!one_way and !other_way) {
                     checker.reporter.err(.loc(checker.ast.loc_of(node)), "Cannot compare types '{f}' and '{f}'.", .{
                         checker.fmt_type(lhs.type.?),
