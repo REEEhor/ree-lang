@@ -1,0 +1,34 @@
+[2:1-12:1][void] declaration(val) of 'main'
+├─type: (not specified)
+└─init: [2:12-12:1][fn @main() void|fn @main] function_literal
+        ├─header: [2:12-2:15] function_header 0 params
+        │         └─return_type: implicit void
+        └─body: [2:17-12:1][void] block with 5 statements:
+                ├─0: [3:5-5:5][void] if
+                │    ├─cond: [3:9-3:13][bool|false] identifier 'false'
+                │    └─then: [3:16-5:5][void] block with 1 statement:
+                │            └─0: [4:9-4:14][never] return_statement
+                ├─1: [7:5-7:32][void] declaration(var) of 'a'
+                │    ├─type: (not specified)
+                │    └─init: [7:13-7:32][i64|10] if
+                │            ├─cond: [7:17-7:20][bool|true] identifier 'true'
+                │            ├─then: [7:23-7:24][i64|10] integer_literal '10'
+                │            └─else: [7:31-7:32][i64|20] integer_literal '20'
+                ├─2: [8:5-8:36][void] declaration(var) of 'b'
+                │    ├─type: (not specified)
+                │    └─init: [8:13-8:36][i64|30] if
+                │            ├─cond: [8:17-8:20][bool|true] identifier 'true'
+                │            ├─then: [8:23-8:24][i64|30] integer_literal '30'
+                │            └─else: [8:31-8:36][i64] implicit_coersion(from_never)
+                │                    └─of: [8:31-8:36][never] return_statement
+                ├─3: [9:5-9:36][void] declaration(var) of 'c'
+                │    ├─type: (not specified)
+                │    └─init: [9:13-9:36][i64] if
+                │            ├─cond: [9:17-9:20][bool|true] identifier 'true'
+                │            ├─then: [9:23-9:28][i64] implicit_coersion(from_never)
+                │            │       └─of: [9:23-9:28][never] return_statement
+                │            └─else: [9:35-9:36][i64|40] integer_literal '40'
+                └─4: [11:5-11:23][never] return_statement
+                     └─expr: [11:12-11:23][void] if
+                             ├─cond: [11:16-11:19][bool|true] identifier 'true'
+                             └─then: [11:22-11:23][void] block with 0 statements

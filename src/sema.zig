@@ -8,6 +8,7 @@ const frontend = root_module.frontend;
 const Ast = frontend.Ast;
 const Reporter = frontend.Reporter;
 const TokenSpan = frontend.TokenSpan;
+const Coersion = frontend.Coersion;
 
 pub const Symbol = packed struct {
     index: IndexRepr,
@@ -326,6 +327,7 @@ pub const TypeChecker = struct {
                     .comptime_value = parentheses.inner.comptime_value,
                 });
             },
+            .@"if" => |*if_info| try checker.analyze_if(if_info, node),
             .type_function_ptr => try checker.analyze_function_pointer_type(node),
 
             // Types
@@ -337,6 +339,56 @@ pub const TypeChecker = struct {
                 return InnerError.already_reported;
             },
         }
+    }
+
+    fn analyze_if(checker: *TypeChecker, if_info: *Ast.If, node: *Ast.Node) InnerError!void {
+        assert(node.data == .@"if");
+
+        try checker.analyze(if_info.condition);
+        _ = try checker.check_type_tags(if_info.condition, &.{.bool});
+
+        try checker.analyze(if_info.then_value);
+
+        var value_kind: ValueKind = .non_lvalue;
+        var comptime_value: ?ComptimeValue = null;
+
+        if (if_info.else_value) |*else_value| {
+            try checker.analyze(else_value.*);
+
+            const coersion_target_type = checker.try_finding_common_coersion_supertype(if_info.then_value.type.?, else_value.*.type.?) orelse {
+                const loc = checker.ast.loc_of(node);
+                checker.reporter.err(.loc(loc), "The branches in this 'if' have types '{f}' and '{f}', which cannot coerce into each other.", .{
+                    checker.fmt_type(if_info.then_value.type.?),
+                    checker.fmt_type(else_value.*.type.?),
+                });
+                return InnerError.already_reported;
+            };
+
+            checker.coerce(else_value, coersion_target_type) catch @panic("This coersion should always succeed");
+            checker.coerce(&if_info.then_value, coersion_target_type) catch @panic("This coersion should always succeed");
+
+            if (if_info.then_value.value_kind == .lvalue and else_value.*.value_kind == .lvalue) {
+                value_kind = .lvalue;
+            }
+
+            if (if_info.condition.comptime_value) |condition| {
+                comptime_value = if (condition.boolean)
+                    if_info.then_value.comptime_value
+                else
+                    else_value.*.comptime_value;
+            }
+        } else {
+            _ = checker.check_type_tags(if_info.then_value, &.{ .void, .never }) catch |err| {
+                checker.reporter.info(.no_location, "The then-branch of 'if' without an else-branch must have a type void.", .{});
+                return err;
+            };
+        }
+
+        annotate(node, .{
+            .type = if_info.then_value.type.?,
+            .value_kind = value_kind,
+            .comptime_value = comptime_value,
+        });
     }
 
     fn analyze_function_pointer_type(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
@@ -655,6 +707,7 @@ pub const TypeChecker = struct {
 
         const parameter_types = checker.arena.alloc(*Type, header.params.len) catch |oom| oom_panic(oom);
 
+        // Register parameter identifiers into the lexical scope
         for (header.params, parameter_types) |*parameter_node, *result_parameter_type| {
             const parameter = parameter_node.data.parameter;
 
@@ -664,7 +717,7 @@ pub const TypeChecker = struct {
             result_parameter_type.* = parameters_type;
 
             const identifier_token: frontend.TokenId = parameter.identifier orelse {
-                // The parameter is unnamed.
+                // The parameter is unnamed => we don't have to register any identifier
                 continue;
             };
             const identifier: Symbol = checker.get_symbol(identifier_token);
@@ -839,6 +892,97 @@ pub const TypeChecker = struct {
         });
     }
 
+    fn coerce(checker: *TypeChecker, node_ptr: **Ast.Node, target_type: *Type) InnerError!void {
+        const maybe_coersion: ?Coersion = checker.get_coersion(.{
+            .to = target_type,
+            .from = node_ptr.*.type.?,
+        }) catch {
+            checker.reporter.err(
+                .loc(checker.ast.loc_of(node_ptr.*)),
+                "Cannot coerce this expression (which has type '{f}') into the required type '{f}'.",
+                .{ checker.fmt_type(node_ptr.*.type.?), checker.fmt_type(target_type) },
+            );
+            return InnerError.already_reported;
+        };
+
+        const coersion: Coersion = maybe_coersion orelse {
+            // No coersion is required
+            return;
+        };
+
+        const coersion_node: *Ast.Node = checker.arena.create(Ast.Node) catch |oom| oom_panic(oom);
+        coersion_node.* = Ast.Node{
+            .span = node_ptr.*.span,
+            .data = .{ .implicit_coersion = Ast.ImplicitCoersion{
+                .coersion = coersion,
+                .from_expr = node_ptr.*,
+            } },
+            .type = target_type,
+            .value_kind = switch (coersion) {
+                .from_never => .non_lvalue,
+                .fn_to_fn_pointer => .non_lvalue,
+            },
+            .comptime_value = switch (coersion) {
+                .from_never => null,
+                .fn_to_fn_pointer => null,
+            },
+        };
+        node_ptr.* = coersion_node;
+    }
+
+    /// Returns `null` when the coersion would have been an identity.
+    fn get_coersion(checker: *TypeChecker, options: struct { to: *Type, from: *Type }) error{coersion_impossible}!?Coersion {
+        const to = options.to;
+        const from = options.from;
+
+        if (from == to) return null;
+
+        // The 'never' type coerces into any other type.
+        if (from.* == .never) return Coersion.from_never;
+
+        // Functions can coerce into function pointers.
+        if (from.* == .function and to.* == .function_pointer) {
+            const def = checker.get_fn(from.function);
+            const ptr = to.function_pointer;
+            if (ptr.return_type != def.return_type) return Coersion.from_never;
+            const same_param_types: bool = std.mem.eql(*Type, def.parameter_types, ptr.parameter_types);
+            if (same_param_types) return Coersion.fn_to_fn_pointer;
+            return null;
+        }
+
+        // TODO: We should handle different integer types with implicit casting, if we end-up with multiple integer types
+
+        return null;
+    }
+
+    fn try_finding_common_coersion_supertype(checker: *TypeChecker, type1: *Type, type2: *Type) ?*Type {
+        if (type1 == type2) return type1;
+
+        if (type1.* == .never) return type2;
+        if (type2.* == .never) return type1;
+
+        check_function_pointer_coercion: {
+            var maybe_function: ?*Type = null;
+            if (type1.* == .function) maybe_function = type1;
+            if (type2.* == .function) maybe_function = type2;
+            const function: *Type = maybe_function orelse break :check_function_pointer_coercion;
+
+            var maybe_fn_pointer: ?*Type = null;
+            if (type1.* == .function_pointer) maybe_fn_pointer = type1;
+            if (type2.* == .function_pointer) maybe_fn_pointer = type2;
+            const fn_pointer: *Type = maybe_fn_pointer orelse break :check_function_pointer_coercion;
+
+            const def = checker.get_fn(function.function);
+            const ptr = fn_pointer.function_pointer;
+            if (ptr.return_type != def.return_type) return null;
+            const same_param_types: bool = std.mem.eql(*Type, def.parameter_types, ptr.parameter_types);
+            if (same_param_types) return fn_pointer;
+            return null;
+        }
+
+        return null;
+    }
+
     fn is_implicit_cast_possible(checker: *TypeChecker, options: struct { to: *Type, from: *Type }) bool {
         const to = options.to;
         const from = options.from;
@@ -893,18 +1037,32 @@ pub const TypeChecker = struct {
         var result_comptime_value: ?ComptimeValue = null;
         _ = &result_comptime_value;
         const result_type: *Type = get_result_type: switch (binary_op.kind) {
-            .add,
-            .sub,
-            => {
+            inline .add, .sub => |op_kind| {
+                const lhs_type = try checker.check_type_tags(lhs, &.{ .i64, .pointer });
                 _ = try checker.check_type_tags(rhs, &.{.i64});
-                switch (try checker.check_type_tags(lhs, &.{ .i64, .pointer })) {
+
+                // Compute comptime-value
+                switch (lhs_type) {
                     .i64 => {
-                        break :get_result_type lhs.type.?;
+                        _ = op_kind;
+                        // TODO:
+                        // if (lhs.comptime_value) |lhs_value| if (rhs.comptime_value) |rhs_value| {
+                        //     const result: i64 = switch (comptime op_kind) {
+                        //         .add => std.math.add(i64, lhs_value.integer, rhs_value.integer) catch {
+                        //             return InnerError.already_reported;
+                        //         },
+                        //         .sub => std.math.sub(i64, lhs_value.integer, rhs_value.integer) catch {
+                        //             return InnerError.already_reported;
+                        //         },
+                        //         else => comptime unreachable,
+                        //     };
+                        //     result_comptime_value = .{ .integer = result };
+                        // };
                     },
-                    .pointer => {
-                        break :get_result_type lhs.type.?;
-                    },
+                    .pointer => {}, // Nothing to do
                 }
+
+                break :get_result_type lhs.type.?;
             },
 
             .mul,
@@ -922,10 +1080,8 @@ pub const TypeChecker = struct {
             .cmp_eq,
             .cmp_neq,
             => {
-                // TODO: Invoke peer-type resolution here
-                const one_way = checker.is_implicit_cast_possible(.{ .from = rhs.type.?, .to = lhs.type.? });
-                const other_way = checker.is_implicit_cast_possible(.{ .to = rhs.type.?, .from = lhs.type.? });
-                if (!one_way and !other_way) {
+                const common_supertype = try_finding_common_coersion_supertype(checker, lhs.type.?, rhs.type.?);
+                if (common_supertype == null) {
                     checker.reporter.err(.loc(checker.ast.loc_of(node)), "Cannot compare types '{f}' and '{f}'.", .{
                         checker.fmt_type(lhs.type.?),
                         checker.fmt_type(rhs.type.?),

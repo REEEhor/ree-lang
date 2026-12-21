@@ -1,0 +1,13 @@
+
+val main = fn() {
+    if (false) {
+        return;
+    }
+
+    var a = if (true) 10 else 20;
+    var b = if (true) 30 else return;
+    var c = if (true) return else 40;
+
+    return if (true) {};
+};
+

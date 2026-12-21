@@ -458,6 +458,11 @@ pub const TokenSpan = packed struct {
     }
 };
 
+pub const Coersion = enum {
+    from_never,
+    fn_to_fn_pointer,
+};
+
 pub const Ast = struct {
     source_code: []const u8,
     filepath: ?[]const u8,
@@ -555,11 +560,17 @@ pub const Ast = struct {
         // === Msc ===
         function_header: *FunctionHeader,
         parameter: Parameter,
+        implicit_coersion: ImplicitCoersion,
 
         pub const Tag = std.meta.Tag(NodeData);
         pub inline fn tag(self: NodeData) Tag {
             return std.meta.activeTag(self);
         }
+    };
+
+    pub const ImplicitCoersion = struct {
+        coersion: Coersion,
+        from_expr: *Node,
     };
 
     pub const TypeSlice = struct {
@@ -773,6 +784,12 @@ fn print_node(printer: *AstPrinter, node: *Ast.Node) !void {
         .root => {
             // TODO: change printing so we handle printing of all the nodes here
             try out.print("(root)", .{});
+        },
+        .implicit_coersion => |info| {
+            try out.print("({%}{BOLD}{t}{RESET})\n", .{ main_color, info.coersion });
+            const ch = try start_child(printer, .last, "of", .{});
+            defer ch.end_child();
+            try print_node(printer, info.from_expr);
         },
         .type_slice => |info| {
             // ('const')
@@ -1784,7 +1801,7 @@ pub const Parser = struct {
                     const return_keyword = self.previous_token();
                     var return_value: ?Ast.Node = null;
                     switch (self.peek_token().tag) {
-                        .@";", .@",", .@")", .@"}" => {},
+                        .@";", .@",", .@")", .@"}", .kw_else => {},
                         else => return_value = try self.parse_expression(.{ .min_bp = 0 }),
                     }
                     const span = span_surrounding_optional_end(return_keyword, return_value);
