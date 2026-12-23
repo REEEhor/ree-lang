@@ -73,7 +73,22 @@ pub const Type = union(enum(u8)) {
     pub const FunctionPointer = struct {
         parameter_types: []*Type,
         return_type: *Type,
+        pub fn header(fn_pointer: FunctionPointer) FnHeader {
+            return .{
+                .parameter_types = fn_pointer.parameter_types,
+                .return_type = fn_pointer.return_type,
+            };
+        }
     };
+};
+
+pub const FnHeader = struct {
+    parameter_types: []*Type,
+    return_type: *Type,
+
+    pub fn eql(lhs: FnHeader, rhs: FnHeader) bool {
+        return lhs.return_type == rhs.return_type and std.mem.eql(*Type, lhs.parameter_types, rhs.parameter_types);
+    }
 };
 
 comptime {
@@ -248,7 +263,15 @@ pub const FunctionDefinition = struct {
     name: ?Symbol,
     /// Guaranteed to be `Ast.FunctionLiteral`
     ast: *Ast.Node,
+
+    pub fn header(fn_def: FunctionDefinition) FnHeader {
+        return .{
+            .parameter_types = fn_def.parameter_types,
+            .return_type = fn_def.return_type,
+        };
+    }
 };
+
 pub const FunctionDefinitionWithId = struct {
     parameter_types: []*Type,
     return_type: *Type,
@@ -256,6 +279,13 @@ pub const FunctionDefinitionWithId = struct {
     /// Guaranteed to be `Ast.FunctionLiteral`
     ast: *Ast.Node,
     id: FunctionId,
+
+    pub fn header(fn_def_with_id: FunctionDefinitionWithId) FnHeader {
+        return .{
+            .parameter_types = fn_def_with_id.parameter_types,
+            .return_type = fn_def_with_id.return_type,
+        };
+    }
 };
 
 pub const TypeChecker = struct {
@@ -312,7 +342,7 @@ pub const TypeChecker = struct {
             .integer_literal => try checker.analyze_integer_literal(node),
             .string_literal => try checker.analyze_string_literal(node),
             .unary_op => |unary_op| try checker.analyze_unary_op(node, unary_op),
-            .binary_op => |binary_op| try checker.analyze_binary_op(node, binary_op),
+            .binary_op => |*binary_op| try checker.analyze_binary_op(node, binary_op),
             .function_literal => |function_literal| try checker.analyze_function_literal(node, function_literal.*),
             .block => |block| try checker.analyze_block(node, block),
             .identifier => try checker.analyze_identifier(node),
@@ -334,8 +364,7 @@ pub const TypeChecker = struct {
             .type_slice => |type_slice| try checker.analyze_type_slice(node, type_slice),
 
             else => |_, tag| {
-                const loc = checker.ast.loc_of(node);
-                checker.reporter.err(.loc(loc), "TODO: 'analyze' of node of kind '{t}'", .{tag});
+                checker.reporter.err(checker.loc_of(node), "TODO: 'analyze' of node of kind '{t}'", .{tag});
                 return InnerError.already_reported;
             },
         }
@@ -345,7 +374,7 @@ pub const TypeChecker = struct {
         assert(node.data == .@"if");
 
         try checker.analyze(if_info.condition);
-        _ = try checker.check_type_tags(if_info.condition, &.{.bool});
+        _ = try checker.expect_type_tag(if_info.condition, &.{.bool});
 
         try checker.analyze(if_info.then_value);
 
@@ -355,11 +384,10 @@ pub const TypeChecker = struct {
         if (if_info.else_value) |*else_value| {
             try checker.analyze(else_value.*);
 
-            const coersion_target_type = checker.try_finding_common_coersion_supertype(if_info.then_value.type.?, else_value.*.type.?) orelse {
-                const loc = checker.ast.loc_of(node);
-                checker.reporter.err(.loc(loc), "The branches in this 'if' have types '{f}' and '{f}', which cannot coerce into each other.", .{
-                    checker.fmt_type(if_info.then_value.type.?),
-                    checker.fmt_type(else_value.*.type.?),
+            const coersion_target_type = checker.get_common_coersion_upper_bound_type(if_info.then_value.type.?, else_value.*.type.?) orelse {
+                checker.reporter.err(checker.loc_of(node), "The branches in this 'if' have types '{f}' and '{f}', which cannot coerce into each other.", .{
+                    checker.fmt_type(if_info.then_value.type),
+                    checker.fmt_type(else_value.*.type),
                 });
                 return InnerError.already_reported;
             };
@@ -378,7 +406,7 @@ pub const TypeChecker = struct {
                     else_value.*.comptime_value;
             }
         } else {
-            _ = checker.check_type_tags(if_info.then_value, &.{ .void, .never }) catch |err| {
+            _ = checker.expect_type_tag(if_info.then_value, &.{ .void, .never }) catch |err| {
                 checker.reporter.info(.no_location, "The then-branch of 'if' without an else-branch must have a type void.", .{});
                 return err;
             };
@@ -462,8 +490,7 @@ pub const TypeChecker = struct {
             },
             .function_pointer => |function_ptr| .{ function_ptr.parameter_types, function_ptr.return_type },
             else => |*unexpected_type| {
-                const loc = checker.ast.loc_of(function_call.function);
-                checker.reporter.err(.loc(loc), "This expression has the type '{f}', which cannot be called as a function.", .{checker.fmt_type(unexpected_type)});
+                checker.reporter.err(checker.loc_of(function_call.function), "This expression has the type '{f}', which cannot be called as a function.", .{checker.fmt_type(unexpected_type)});
                 return InnerError.already_reported;
             },
         };
@@ -471,8 +498,7 @@ pub const TypeChecker = struct {
         var got_arguments_error: bool = false;
 
         if (parameter_types.len != function_call.args.len) {
-            const loc = checker.ast.loc_of(node);
-            checker.reporter.err(.loc(loc), "There are {d} arguments, but the function expects {d}.", .{ parameter_types.len, function_call.args.len });
+            checker.reporter.err(checker.loc_of(node), "There are {d} arguments, but the function expects {d}.", .{ parameter_types.len, function_call.args.len });
             got_arguments_error = true;
         }
         const len = @min(function_call.args.len, parameter_types.len);
@@ -494,8 +520,7 @@ pub const TypeChecker = struct {
             if (function_call.function.comptime_value) |function| {
                 const fn_def = checker.get_fn(function.function);
                 const definition_header = fn_def.ast.data.function_literal.header;
-                const loc = checker.ast.loc_of(definition_header);
-                checker.reporter.help(.loc(loc), "The function is defined here:", .{});
+                checker.reporter.help(checker.loc_of(definition_header), "The function is defined here:", .{});
             }
             return InnerError.already_reported;
         }
@@ -511,8 +536,7 @@ pub const TypeChecker = struct {
         assert(node.data == .return_statement);
 
         const fn_header_node: *Ast.Node = checker.current_fn_header orelse {
-            const loc = checker.ast.loc_of(node);
-            checker.reporter.err(.loc(loc), "A 'return' outside of any function, what are you returning from? o.O", .{});
+            checker.reporter.err(checker.loc_of(node), "A 'return' outside of any function, what are you returning from? o.O", .{});
             return InnerError.already_reported;
         };
         const fn_header: *Ast.FunctionHeader = fn_header_node.data.function_header;
@@ -527,13 +551,12 @@ pub const TypeChecker = struct {
         };
 
         if (!checker.is_implicit_cast_possible(.{ .to = expected_return_type, .from = actual_return_type })) {
-            checker.reporter.err(.loc(checker.ast.loc_of(node)), "Returning '{f}' from a function with return type '{f}'.", .{ checker.fmt_type(actual_return_type), checker.fmt_type(expected_return_type) });
+            checker.reporter.err(checker.loc_of(node), "Returning '{f}' from a function with return type '{f}'.", .{ checker.fmt_type(actual_return_type), checker.fmt_type(expected_return_type) });
             if (fn_header.return_type) |return_type_decl| {
-                checker.reporter.help(.loc(checker.ast.loc_of(return_type_decl)), "Return type '{f}' is declared here:", .{checker.fmt_type(expected_return_type)});
+                checker.reporter.help(checker.loc_of(return_type_decl), "Return type '{f}' is declared here:", .{checker.fmt_type(expected_return_type)});
             } else {
                 const span: TokenSpan = .init(fn_header_node.span.end, fn_header_node.span.end.plus(1));
-                const loc = checker.ast.loc_of(span);
-                checker.reporter.help(.loc(loc), "Return type '{f}' is implitly declared here.", .{checker.fmt_type(expected_return_type)});
+                checker.reporter.help(checker.loc_of(span), "Return type '{f}' is implitly declared here.", .{checker.fmt_type(expected_return_type)});
             }
             return InnerError.already_reported;
         }
@@ -590,8 +613,7 @@ pub const TypeChecker = struct {
             },
             else => {
                 if (addressof.child.value_kind != .lvalue) {
-                    const loc = checker.ast.loc_of(node);
-                    checker.reporter.err(.loc(loc), "Cannot take address of a non-lvalue.", .{});
+                    checker.reporter.err(checker.loc_of(node), "Cannot take address of a non-lvalue.", .{});
                     return InnerError.already_reported;
                 }
                 const new_type: Type = .{ .pointer = .{ .child = addressof.child.type.? } };
@@ -614,7 +636,7 @@ pub const TypeChecker = struct {
 
         switch (unary_op.kind) {
             inline .plus, .minus, .bit_negate => |arith_op_kind| {
-                _ = try checker.check_type_tags(unary_op.operand, &.{.i64});
+                _ = try checker.expect_type_tag(unary_op.operand, &.{.i64});
 
                 // Compute comptime value
                 if (unary_op.operand.comptime_value) |comptime_value| switch (comptime_value) {
@@ -624,8 +646,7 @@ pub const TypeChecker = struct {
                         .minus => {
                             var new_value: ComptimeValue.Integer = value;
                             new_value = std.math.negate(new_value) catch {
-                                const loc = checker.ast.loc_of(node);
-                                checker.reporter.err(.loc(loc), "Cannot represent the value -{d} with the type '{f}'.", .{ new_value, checker.fmt_type(unary_op.operand.type.?) });
+                                checker.reporter.err(checker.loc_of(node), "Cannot represent the value -{d} with the type '{f}'.", .{ new_value, checker.fmt_type(unary_op.operand.type) });
                                 return InnerError.already_reported;
                             };
                             unary_op_value = .{ .integer = new_value };
@@ -636,7 +657,7 @@ pub const TypeChecker = struct {
                 };
             },
             .logic_not => {
-                _ = try checker.check_type_tags(unary_op.operand, &.{.bool});
+                _ = try checker.expect_type_tag(unary_op.operand, &.{.bool});
 
                 if (unary_op.operand.comptime_value) |comptime_value| {
                     switch (comptime_value) {
@@ -659,8 +680,7 @@ pub const TypeChecker = struct {
 
         const identifier: Symbol = checker.get_symbol(node);
         const symbol_data = checker.lexical_context.find_symbol(identifier) orelse {
-            const loc = checker.ast.loc_of(node);
-            checker.reporter.err(.loc(loc), "Unknown identifer '{s}' :(", .{checker.ast.text_at(loc)});
+            checker.reporter.err(checker.loc_of(node), "Unknown identifer '{s}' :(", .{checker.ast.text_at(node)});
             return InnerError.already_reported;
         };
         annotate(node, .{
@@ -712,7 +732,7 @@ pub const TypeChecker = struct {
             const parameter = parameter_node.data.parameter;
 
             try checker.analyze(parameter.type);
-            _ = try checker.check_type_tags(parameter.type, &.{.type});
+            _ = try checker.expect_type_tag(parameter.type, &.{.type});
             const parameters_type: *Type = parameter.type.comptime_value.?.type;
             result_parameter_type.* = parameters_type;
 
@@ -729,10 +749,10 @@ pub const TypeChecker = struct {
                 .duplicate => |duplicate| {
                     const identifier_text = checker.get_symbol_text(identifier);
                     if (duplicate.declaration_node) |decl_node| {
-                        checker.reporter.err(.loc(checker.ast.loc_of(identifier_token)), "Duplicate parameter '{s}'.", .{identifier_text});
-                        checker.reporter.err(.loc(checker.ast.loc_of(decl_node)), "Parameter with the identifier '{s}' has already been declared here:", .{identifier_text});
+                        checker.reporter.err(checker.loc_of(identifier_token), "Duplicate parameter '{s}'.", .{identifier_text});
+                        checker.reporter.err(checker.loc_of(decl_node), "Parameter with the identifier '{s}' has already been declared here:", .{identifier_text});
                     } else {
-                        checker.reporter.err(.loc(checker.ast.loc_of(identifier_token)), "Parameter '{s}' shadows a builtin with the same name.", .{identifier_text});
+                        checker.reporter.err(checker.loc_of(identifier_token), "Parameter '{s}' shadows a builtin with the same name.", .{identifier_text});
                     }
                     return InnerError.already_reported;
                 },
@@ -785,7 +805,7 @@ pub const TypeChecker = struct {
 
     fn analyze_type(checker: *TypeChecker, node: *Ast.Node) InnerError!*Type {
         try checker.analyze(node);
-        _ = try checker.check_type_tags(node, &.{.type});
+        _ = try checker.expect_type_tag(node, &.{.type});
         return node.comptime_value.?.type;
     }
 
@@ -844,16 +864,14 @@ pub const TypeChecker = struct {
         }
 
         const decl_type: *Type = maybe_decl_type orelse {
-            const loc = checker.ast.loc_of(declaration.identifier);
             const identifier_text = checker.get_symbol_text(identifier);
-            checker.reporter.err(.loc(loc), "Could not deduce the type of '{s}', please annotate the type.", .{identifier_text});
+            checker.reporter.err(checker.loc_of(declaration.identifier), "Could not deduce the type of '{s}', please annotate the type.", .{identifier_text});
             return InnerError.already_reported;
         };
 
         if (declaration.inital_value) |initial_value| {
             checker.check_implicit_typecast(decl_type, initial_value) catch |err| {
-                const loc = checker.ast.loc_of(declaration.explicit_type.?);
-                checker.reporter.help(.loc(loc), "Type '{f}' required from here:", .{checker.fmt_type(decl_type)});
+                checker.reporter.help(checker.loc_of(declaration.explicit_type.?), "Type '{f}' required from here:", .{checker.fmt_type(decl_type)});
                 return err;
             };
         }
@@ -874,12 +892,11 @@ pub const TypeChecker = struct {
             .ok => {},
             .duplicate => |duplicate| {
                 const identifier_text = checker.get_symbol_text(identifier);
-                const loc = checker.ast.loc_of(declaration.identifier);
                 if (duplicate.declaration_node) |previous_declaration| {
-                    checker.reporter.err(.loc(loc), "Duplicate definition of '{s}':", .{identifier_text});
-                    checker.reporter.help(.loc(checker.ast.loc_of(previous_declaration)), "Previous definition of '{s}' is here:", .{identifier_text});
+                    checker.reporter.err(checker.loc_of(declaration.identifier), "Duplicate definition of '{s}':", .{identifier_text});
+                    checker.reporter.help(checker.loc_of(previous_declaration), "Previous definition of '{s}' is here:", .{identifier_text});
                 } else {
-                    checker.reporter.err(.loc(loc), "The identifier '{s}' shadows a builtin of the same name.", .{identifier_text});
+                    checker.reporter.err(checker.loc_of(declaration.identifier), "The identifier '{s}' shadows a builtin of the same name.", .{identifier_text});
                 }
                 return InnerError.already_reported;
             },
@@ -892,23 +909,88 @@ pub const TypeChecker = struct {
         });
     }
 
-    fn coerce(checker: *TypeChecker, node_ptr: **Ast.Node, target_type: *Type) InnerError!void {
-        const maybe_coersion: ?Coersion = checker.get_coersion(.{
-            .to = target_type,
-            .from = node_ptr.*.type.?,
-        }) catch {
-            checker.reporter.err(
-                .loc(checker.ast.loc_of(node_ptr.*)),
-                "Cannot coerce this expression (which has type '{f}') into the required type '{f}'.",
-                .{ checker.fmt_type(node_ptr.*.type.?), checker.fmt_type(target_type) },
-            );
-            return InnerError.already_reported;
+    fn can_coerce_to_type_tag(checker: *TypeChecker, options: struct { to: Type.Tag, from: *Type }) bool {
+        _ = checker;
+
+        const to: Type.Tag = options.to;
+        const from: *Type = options.from;
+
+        if (from.* == to) return true;
+
+        // The 'never' type coerces into any other type.
+        if (from.* == .never) return true;
+
+        // Functions can coerce into function pointers.
+        if (from.* == .function and to == .function_pointer) {
+            return true;
+        }
+
+        //  TODO: We should handle different integer types with implicit casting, if we end-up with multiple integer types
+
+        return null;
+    }
+
+    /// Returns `null` when the coersion would have been an identity.
+    fn get_coersion(checker: *TypeChecker, options: struct { to: *Type, from: *Type }) error{coersion_impossible}!?Coersion {
+        const to = options.to;
+        const from = options.from;
+
+        if (from == to) return null;
+
+        // The 'never' type coerces into any other type.
+        if (from.* == .never) return Coersion.from_never;
+
+        // Functions can coerce into function pointers.
+        if (from.* == .function and to.* == .function_pointer) {
+            const def = checker.get_fn(from.function);
+            const ptr = to.function_pointer;
+            return if (FnHeader.eql(def.header(), ptr.header())) Coersion.fn_to_fn_pointer else null;
+        }
+
+        //  TODO: We should handle different integer types with implicit casting, if we end-up with multiple integer types
+
+        return null;
+    }
+
+    fn coerce_to_any_of(checker: *TypeChecker, node_ptr: **Ast.Node, possible_types: []const *Type) InnerError!void {
+        for (possible_types) |target_type| {
+            const maybe_coersion = checker.get_coersion(.{ .from = node_ptr.*.type.?, .to = target_type }) catch |err| {
+                comptime assert(@TypeOf(err) == error{coersion_impossible});
+                continue;
+            };
+            checker.apply_coersion(node_ptr, maybe_coersion, target_type);
+            return;
+        }
+
+        // Could not find the appropriate type, write out an error
+
+        const ErrorFmt = struct {
+            expected_types: []const *Type,
+            checker: *TypeChecker,
+            pub fn format(error_fmt: @This(), w: *std.Io.Writer) std.Io.Writer.Error!void {
+                if (error_fmt.expected_types.len > 1) {
+                    try w.print("one of: ", .{});
+                }
+                for (error_fmt.expected_types, 0..) |typ, idx| {
+                    if (idx != 0) try w.print(", ", .{});
+                    try w.print("'{f}'", .{error_fmt.checker.fmt_type(typ)});
+                }
+            }
         };
 
-        const coersion: Coersion = maybe_coersion orelse {
-            // No coersion is required
-            return;
-        };
+        checker.reporter.err(checker.loc_of(node_ptr.*), "This expression has the type '{f}', but {f} is expected here.", .{
+            checker.fmt_type(node_ptr.*.type),
+            ErrorFmt{ .expected_types = possible_types, .checker = checker },
+        });
+        return InnerError.already_reported;
+    }
+
+    fn coerce(checker: *TypeChecker, node_ptr: **Ast.Node, target_type: *Type) InnerError!void {
+        return checker.coerce_to_any_of(node_ptr, &.{target_type});
+    }
+
+    fn apply_coersion(checker: *TypeChecker, node_ptr: **Ast.Node, maybe_coersion: ?Coersion, target_type: *Type) void {
+        const coersion: Coersion = maybe_coersion orelse return;
 
         const coersion_node: *Ast.Node = checker.arena.create(Ast.Node) catch |oom| oom_panic(oom);
         coersion_node.* = Ast.Node{
@@ -930,32 +1012,16 @@ pub const TypeChecker = struct {
         node_ptr.* = coersion_node;
     }
 
-    /// Returns `null` when the coersion would have been an identity.
-    fn get_coersion(checker: *TypeChecker, options: struct { to: *Type, from: *Type }) error{coersion_impossible}!?Coersion {
-        const to = options.to;
-        const from = options.from;
-
-        if (from == to) return null;
-
-        // The 'never' type coerces into any other type.
-        if (from.* == .never) return Coersion.from_never;
-
-        // Functions can coerce into function pointers.
-        if (from.* == .function and to.* == .function_pointer) {
-            const def = checker.get_fn(from.function);
-            const ptr = to.function_pointer;
-            if (ptr.return_type != def.return_type) return Coersion.from_never;
-            const same_param_types: bool = std.mem.eql(*Type, def.parameter_types, ptr.parameter_types);
-            if (same_param_types) return Coersion.fn_to_fn_pointer;
-            return null;
-        }
-
-        // TODO: We should handle different integer types with implicit casting, if we end-up with multiple integer types
-
-        return null;
+    fn coerce_to_common_upper_bound_type(checker: *TypeChecker, node1_ptr: **Ast.Node, node2_ptr: **Ast.Node) error{coersion_impossible}!*Type {
+        const common_type: *Type = get_common_coersion_upper_bound_type(checker, node1_ptr.*.type.?, node2_ptr.*.type.?) orelse {
+            return error.coersion_impossible;
+        };
+        checker.coerce(node1_ptr, common_type) catch @panic("Coersion here should be possible");
+        checker.coerce(node2_ptr, common_type) catch @panic("Coersion here should be possible");
+        return common_type;
     }
 
-    fn try_finding_common_coersion_supertype(checker: *TypeChecker, type1: *Type, type2: *Type) ?*Type {
+    fn get_common_coersion_upper_bound_type(checker: *TypeChecker, type1: *Type, type2: *Type) ?*Type {
         if (type1 == type2) return type1;
 
         if (type1.* == .never) return type2;
@@ -976,8 +1042,12 @@ pub const TypeChecker = struct {
             const ptr = fn_pointer.function_pointer;
             if (ptr.return_type != def.return_type) return null;
             const same_param_types: bool = std.mem.eql(*Type, def.parameter_types, ptr.parameter_types);
-            if (same_param_types) return fn_pointer;
-            return null;
+
+            if (same_param_types) {
+                return fn_pointer;
+            } else {
+                return null;
+            }
         }
 
         return null;
@@ -1014,10 +1084,9 @@ pub const TypeChecker = struct {
             return;
         }
 
-        const loc = checker.ast.loc_of(source);
-        checker.reporter.err(.loc(loc), "Type mismatch, expected '{f}', got '{f}'.", .{
+        checker.reporter.err(checker.loc_of(source), "Type mismatch, expected '{f}', got '{f}'.", .{
             checker.fmt_type(destination_type),
-            checker.fmt_type(source.type.?),
+            checker.fmt_type(source.type),
         });
         return InnerError.already_reported;
     }
@@ -1025,44 +1094,87 @@ pub const TypeChecker = struct {
     fn analyze_binary_op(
         checker: *TypeChecker,
         node: *Ast.Node,
-        binary_op: Ast.BinaryOp,
+        binary_op: *Ast.BinaryOp,
     ) InnerError!void {
-        const lhs: *Ast.Node = binary_op.lhs;
-        const rhs: *Ast.Node = binary_op.rhs;
+        try checker.analyze(binary_op.lhs);
+        try checker.analyze(binary_op.rhs);
 
-        try checker.analyze(lhs);
-        try checker.analyze(rhs);
+        if (binary_op.lhs.type.?.* == .never or binary_op.rhs.type.?.* == .never) {
+            annotate(node, .{
+                .type = checker.type_id(.never),
+                .value_kind = .non_lvalue,
+                .comptime_value = null,
+            });
+            return;
+        }
 
-        // TODO: Compute the comptime-value below
-        var result_comptime_value: ?ComptimeValue = null;
-        _ = &result_comptime_value;
         const result_type: *Type = get_result_type: switch (binary_op.kind) {
-            inline .add, .sub => |op_kind| {
-                const lhs_type = try checker.check_type_tags(lhs, &.{ .i64, .pointer });
-                _ = try checker.check_type_tags(rhs, &.{.i64});
-
-                // Compute comptime-value
-                switch (lhs_type) {
-                    .i64 => {
-                        _ = op_kind;
-                        // TODO:
-                        // if (lhs.comptime_value) |lhs_value| if (rhs.comptime_value) |rhs_value| {
-                        //     const result: i64 = switch (comptime op_kind) {
-                        //         .add => std.math.add(i64, lhs_value.integer, rhs_value.integer) catch {
-                        //             return InnerError.already_reported;
-                        //         },
-                        //         .sub => std.math.sub(i64, lhs_value.integer, rhs_value.integer) catch {
-                        //             return InnerError.already_reported;
-                        //         },
-                        //         else => comptime unreachable,
-                        //     };
-                        //     result_comptime_value = .{ .integer = result };
-                        // };
+            .add => {
+                switch (binary_op.lhs.type.?.*) {
+                    .i64 => switch (binary_op.rhs.type.?.*) {
+                        .i64 => break :get_result_type checker.type_id(.i64),
+                        .pointer => break :get_result_type binary_op.rhs.type.?,
+                        else => {}, // Handle the error below
                     },
-                    .pointer => {}, // Nothing to do
+
+                    .pointer => switch (binary_op.rhs.type.?.*) {
+                        .i64 => break :get_result_type binary_op.lhs.type.?,
+                        .pointer => {
+                            checker.reporter.err(
+                                checker.loc_of(node),
+                                "You are trying to add two pointers (of types '{f}' and '{f}'). Adding pointers together is not allowed (what should even be the result type?).",
+                                .{ checker.fmt_type(binary_op.lhs), checker.fmt_type(binary_op.rhs) },
+                            );
+                            return InnerError.already_reported;
+                        },
+                        else => {}, // Handle the error below
+                    },
+
+                    else => {}, // Handle the error below
                 }
 
-                break :get_result_type lhs.type.?;
+                checker.reporter.err(
+                    checker.loc_of(node),
+                    "Trying to add types '{f}' and '{f}', which is not allowed.",
+                    .{ checker.fmt_type(binary_op.lhs), checker.fmt_type(binary_op.rhs) },
+                );
+                return InnerError.already_reported;
+            },
+
+            .sub => {
+                switch (binary_op.lhs.type.?.*) {
+                    .i64 => switch (binary_op.rhs.type.?.*) {
+                        .i64 => break :get_result_type checker.type_id(.i64),
+                        .pointer => break :get_result_type binary_op.rhs.type.?,
+                        else => {}, // Handle the error below
+                    },
+
+                    .pointer => switch (binary_op.rhs.type.?.*) {
+                        .i64 => break :get_result_type binary_op.lhs.type.?,
+                        .pointer => {
+                            const coerced_type = checker.coerce_to_common_upper_bound_type(&binary_op.lhs, &binary_op.rhs) catch |err| {
+                                comptime assert(@TypeOf(err) == error{coersion_impossible});
+                                checker.reporter.err(
+                                    checker.loc_of(node),
+                                    "Subtraction of non-compatible pointers - '{f}' and '{f}'.",
+                                    .{ checker.fmt_type(binary_op.lhs), checker.fmt_type(binary_op.rhs) },
+                                );
+                                return InnerError.already_reported;
+                            };
+                            break :get_result_type coerced_type;
+                        },
+                        else => {}, // Handle the error below
+                    },
+
+                    else => {}, // Handle the error below
+                }
+
+                checker.reporter.err(
+                    checker.loc_of(node),
+                    "Trying to subtract types '{f}' and '{f}', which is not allowed.",
+                    .{ checker.fmt_type(binary_op.lhs), checker.fmt_type(binary_op.rhs) },
+                );
+                return InnerError.already_reported;
             },
 
             .mul,
@@ -1072,30 +1184,31 @@ pub const TypeChecker = struct {
             .bit_or,
             .bit_xor,
             => {
-                _ = try checker.check_type_tags(lhs, &.{.i64});
-                _ = try checker.check_type_tags(rhs, &.{.i64});
-                break :get_result_type lhs.type.?;
+                _ = try checker.expect_type_tag(binary_op.lhs, &.{.i64});
+                _ = try checker.expect_type_tag(binary_op.rhs, &.{.i64});
+                break :get_result_type binary_op.lhs.type.?;
             },
 
             .cmp_eq,
             .cmp_neq,
             => {
-                const common_supertype = try_finding_common_coersion_supertype(checker, lhs.type.?, rhs.type.?);
-                if (common_supertype == null) {
-                    checker.reporter.err(.loc(checker.ast.loc_of(node)), "Cannot compare types '{f}' and '{f}'.", .{
-                        checker.fmt_type(lhs.type.?),
-                        checker.fmt_type(rhs.type.?),
+                // Here we just check wheter the types have a common supertype, checking whether the
+                // comparison is possible will be done later in IR generation.
+                _ = coerce_to_common_upper_bound_type(checker, &binary_op.lhs, &binary_op.rhs) catch {
+                    checker.reporter.err(checker.loc_of(node), "Cannot compare types '{f}' and '{f}'.", .{
+                        checker.fmt_type(binary_op.lhs.type),
+                        checker.fmt_type(binary_op.rhs.type),
                     });
                     return InnerError.already_reported;
-                }
+                };
                 break :get_result_type checker.type_id(.bool);
             },
 
             .logic_and,
             .logic_or,
             => {
-                _ = try checker.check_type_tags(lhs, &.{.bool});
-                _ = try checker.check_type_tags(rhs, &.{.bool});
+                _ = try checker.expect_type_tag(binary_op.lhs, &.{.bool});
+                _ = try checker.expect_type_tag(binary_op.rhs, &.{.bool});
                 break :get_result_type checker.type_id(.bool);
             },
 
@@ -1104,26 +1217,34 @@ pub const TypeChecker = struct {
             .cmp_lteq,
             .cmp_gteq,
             => {
-                _ = try checker.check_type_tags(lhs, &.{.i64});
-                _ = try checker.check_type_tags(rhs, &.{.i64});
+                _ = try checker.expect_type_tag(binary_op.lhs, &.{.i64});
+                _ = try checker.expect_type_tag(binary_op.rhs, &.{.i64});
                 break :get_result_type checker.type_id(.bool);
             },
 
             .array_access,
             => {
-                const loc = checker.ast.loc_of(node);
-                return checker.todo(.loc(loc), "Analyze binary expression of kind '{t}'", .{binary_op.kind});
+                return checker.todo(checker.loc_of(node), "Analyze binary expression of kind '{t}'", .{binary_op.kind});
             },
         };
+
+        // TODO: Compute the comptime-value below
+        //
+        // var result_comptime_value: ?ComptimeValue = null;
+        // _ = &result_comptime_value;
 
         annotate(node, .{
             .type = result_type,
             .value_kind = .non_lvalue,
-            .comptime_value = result_comptime_value,
+            .comptime_value = null,
         });
     }
 
-    fn check_type_tags(
+    pub fn loc_of(checker: *TypeChecker, piece_of_ast: anytype) Reporter.Where {
+        return Reporter.Where{ .location = checker.ast.loc_of(piece_of_ast) };
+    }
+
+    fn expect_type_tag(
         checker: *TypeChecker,
         node: *Ast.Node,
         comptime expected_tags: []const Type.Tag,
@@ -1140,9 +1261,8 @@ pub const TypeChecker = struct {
             }
         }
 
-        const loc = checker.ast.loc_of(node);
         checker.reporter.err(
-            .loc(loc),
+            checker.loc_of(node),
             "This expression has unexpected type '{f}', expected {f}.",
             .{
                 checker.fmt_type(actual_type),
@@ -1164,22 +1284,34 @@ pub const TypeChecker = struct {
         return InnerError.already_reported; // Yup, "an error" has been reported xd
     }
 
-    pub fn fmt_type(checker: *TypeChecker, typ: *Type) FmtType {
-        return FmtType{ .checker = checker, .typ = typ };
+    pub fn fmt_type(checker: *TypeChecker, type_or_ast_node: anytype) FmtType {
+        const T = @TypeOf(type_or_ast_node);
+        return switch (comptime T) {
+            **Ast.Node => checker.fmt_type(type_or_ast_node.*.type),
+            inline Ast.Node, *Ast.Node => checker.fmt_type(type_or_ast_node.type),
+            Type => FmtType{ .checker = checker, .typ = &type_or_ast_node },
+            ?*Type, *Type => FmtType{ .checker = checker, .typ = type_or_ast_node },
+            else => @compileError("Unexpected type '" ++ @typeName(T) ++ "'"),
+        };
     }
 
     pub const FmtType = struct {
         checker: *TypeChecker,
-        typ: *Type,
+        typ: ?*Type,
         pub fn format(self: FmtType, w: *std.Io.Writer) std.Io.Writer.Error!void {
-            switch (self.typ.*) {
+            const typ: *Type = self.typ orelse {
+                try w.print("(untyped)", .{});
+                return;
+            };
+
+            switch (typ.*) {
                 .i64,
                 .void,
                 .bool,
                 .null,
                 .type,
                 .never,
-                => try w.print("{t}", .{self.typ.*}),
+                => try w.print("{t}", .{typ.*}),
                 .pointer => |pointer| {
                     try w.print("^{f}", .{self.checker.fmt_type(pointer.child)});
                 },
@@ -1275,8 +1407,7 @@ pub const TypeChecker = struct {
         const value = std.fmt.parseInt(ComptimeValue.Integer, text, 10) catch |err| switch (err) {
             error.InvalidCharacter => std.debug.panic("The string '{s}' should not be an invalid integer literal.", .{text}),
             error.Overflow => {
-                const loc = checker.ast.loc_of(node);
-                checker.reporter.err(.loc(loc), "The value {s} is too big. Maximum for an integer literal is {d}.", .{ text, std.math.maxInt(ComptimeValue.Integer) });
+                checker.reporter.err(checker.loc_of(node), "The value {s} is too big. Maximum for an integer literal is {d}.", .{ text, std.math.maxInt(ComptimeValue.Integer) });
                 return InnerError.already_reported;
             },
         };
