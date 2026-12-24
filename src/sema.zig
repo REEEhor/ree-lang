@@ -377,46 +377,57 @@ pub const TypeChecker = struct {
     }
 
     fn analyze(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
-        switch (node.data) {
-            .root => |root| try checker.analyze_root(node, root),
+        return switch (node.data) {
+            .root => checker.analyze_root(node),
 
-            // Statements
-            .declaration => |declaration| try checker.analyze_declaration(node, declaration),
+            // === Expressions ===
+            .integer_literal => checker.analyze_integer_literal(node),
+            .string_literal => checker.analyze_string_literal(node),
+            .function_literal => checker.analyze_function_literal(node),
+            // .struct_literal => TODO
+            .identifier => checker.analyze_identifier(node),
+            .binary_op => checker.analyze_binary_op(node),
+            .unary_op => checker.analyze_unary_op(node),
+            .function_call => checker.analyze_function_call(node),
+            .parentheses => checker.analyze_parenthesis(node),
+            // .field_access => TODO
+            .@"if" => checker.analyze_if(node),
+            // .deref => TODO,
+            .return_statement => checker.analyze_return_statement(node),
+            .pointer_to => checker.analyze_pointer_to(node),
 
-            // Expressions
-            .integer_literal => try checker.analyze_integer_literal(node),
-            .string_literal => try checker.analyze_string_literal(node),
-            .unary_op => |unary_op| try checker.analyze_unary_op(node, unary_op),
-            .binary_op => |*binary_op| try checker.analyze_binary_op(node, binary_op),
-            .function_literal => |function_literal| try checker.analyze_function_literal(node, function_literal.*),
-            .block => |block| try checker.analyze_block(node, block),
-            .identifier => try checker.analyze_identifier(node),
-            .pointer_to => |pointer_to| try checker.analyze_address_of(node, pointer_to),
-            .return_statement => |return_statement| try checker.analyze_return_statement(node, return_statement),
-            .function_call => |function_call| try checker.analyze_function_call(node, function_call),
-            .parentheses => |parentheses| {
-                try checker.analyze(parentheses.inner);
-                annotate(node, .{
-                    .type = parentheses.inner.type.?,
-                    .value_kind = parentheses.inner.value_kind,
-                    .comptime_value = parentheses.inner.comptime_value,
-                });
-            },
-            .@"if" => |*if_info| try checker.analyze_if(if_info, node),
-            .type_function_ptr => try checker.analyze_function_pointer_type(node),
+            // === Statements ===
+            .declaration => checker.analyze_declaration(node),
+            .block => checker.analyze_block(node),
+            // .assignment => TODO
+            // .assign_arith_op => TODO,
+            // .@"while" => TODO,
 
-            // Types
-            .type_slice => |type_slice| try checker.analyze_type_slice(node, type_slice),
+            // === Types ===
+            .type_slice => checker.analyze_type_slice(node),
+            .type_function_ptr => checker.analyze_type_function_ptr(node),
+            // .type_struct => TODO
+
+            // === Msc ===
+            .function_header => @panic("Unexpected node type"),
+            .parameter => @panic("Unexpected node type"),
+            .implicit_coersion => @panic("Unexpected node type implicit coersion - this node should not be present in the AST"),
 
             else => |_, tag| {
-                checker.reporter.err(checker.loc_of(node), "TODO: 'analyze' of node of kind '{t}'", .{tag});
+                checker.reporter.err(checker.loc_of(node), "TODO: semantic analysis of '{t}'", .{tag});
                 return InnerError.already_reported;
             },
-        }
+        };
     }
 
-    fn analyze_if(checker: *TypeChecker, if_info: *Ast.If, node: *Ast.Node) InnerError!void {
-        assert(node.data == .@"if");
+    fn analyze_parenthesis(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+        const parentheses = node.data.parentheses;
+        try checker.analyze(parentheses.inner);
+        annotate(node, .from_annotated_node(parentheses.inner));
+    }
+
+    fn analyze_if(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+        const if_info: *Ast.If = &node.data.@"if";
 
         try checker.analyze(if_info.condition);
         _ = try checker.expect_type_tag(if_info.condition, &.{.bool});
@@ -464,7 +475,7 @@ pub const TypeChecker = struct {
         });
     }
 
-    fn analyze_function_pointer_type(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+    fn analyze_type_function_ptr(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
         const header_node = node.data.type_function_ptr.header;
         const header: *Ast.FunctionHeader = header_node.data.function_header;
 
@@ -489,8 +500,8 @@ pub const TypeChecker = struct {
         });
     }
 
-    fn analyze_root(checker: *TypeChecker, node: *Ast.Node, root: Ast.Root) InnerError!void {
-        _ = node;
+    fn analyze_root(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+        const root: *Ast.Root = &node.data.root;
 
         var builtins_scope_guard = checker.lexical_context.begin_scope() catch |oom| oom_panic(oom);
         defer builtins_scope_guard.end_scope();
@@ -526,7 +537,12 @@ pub const TypeChecker = struct {
         }
     }
 
-    fn analyze_function_call(checker: *TypeChecker, node: *Ast.Node, function_call: Ast.FunctionCall) InnerError!void {
+    fn analyze_function_call(
+        checker: *TypeChecker,
+        node: *Ast.Node,
+    ) InnerError!void {
+        const function_call: *Ast.FunctionCall = &node.data.function_call;
+
         try checker.analyze(function_call.function);
         const parameter_types: []*Type, const return_type: *Type = switch (function_call.function.type.?.*) {
             .function => |fn_id| blk: {
@@ -534,6 +550,8 @@ pub const TypeChecker = struct {
                 break :blk .{ fn_def.parameter_types, fn_def.return_type };
             },
             .function_pointer => |function_ptr| .{ function_ptr.parameter_types, function_ptr.return_type },
+            // TODO: also consider `never` as a callable type
+            // .never => TODO
             else => |*unexpected_type| {
                 checker.reporter.err(checker.loc_of(function_call.function), "This expression has the type '{f}', which cannot be called as a function.", .{checker.fmt_type(unexpected_type)});
                 return InnerError.already_reported;
@@ -577,8 +595,8 @@ pub const TypeChecker = struct {
         });
     }
 
-    fn analyze_return_statement(checker: *TypeChecker, node: *Ast.Node, return_statement: Ast.Return) InnerError!void {
-        assert(node.data == .return_statement);
+    fn analyze_return_statement(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+        const return_statement: *Ast.Return = &node.data.return_statement;
 
         const fn_header_node: *Ast.Node = checker.current_fn_header orelse {
             checker.reporter.err(checker.loc_of(node), "A 'return' outside of any function, what are you returning from? o.O", .{});
@@ -613,8 +631,8 @@ pub const TypeChecker = struct {
         });
     }
 
-    fn analyze_type_slice(checker: *TypeChecker, node: *Ast.Node, type_slice: Ast.TypeSlice) InnerError!void {
-        assert(node.data == .type_slice);
+    fn analyze_type_slice(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+        const type_slice: *Ast.TypeSlice = &node.data.type_slice;
         const child_type: *Type = try checker.analyze_type(type_slice.child_type);
         const slice_type: *Type = checker.type_id(.{ .slice = .{ .child = child_type } });
         annotate(node, .{
@@ -634,12 +652,11 @@ pub const TypeChecker = struct {
         });
     }
 
-    fn analyze_address_of(
+    fn analyze_pointer_to(
         checker: *TypeChecker,
         node: *Ast.Node,
-        addressof: Ast.AddressOf,
     ) InnerError!void {
-        assert(node.data == .pointer_to);
+        const addressof: Ast.AddressOf = node.data.pointer_to;
         try checker.analyze(addressof.child);
 
         switch (addressof.child.type.?.*) {
@@ -672,8 +689,11 @@ pub const TypeChecker = struct {
         }
     }
 
-    fn analyze_unary_op(checker: *TypeChecker, node: *Ast.Node, unary_op: Ast.UnaryOp) InnerError!void {
-        assert(node.data == .unary_op);
+    fn analyze_unary_op(
+        checker: *TypeChecker,
+        node: *Ast.Node,
+    ) InnerError!void {
+        const unary_op: Ast.UnaryOp = node.data.unary_op;
 
         try checker.analyze(unary_op.operand);
 
@@ -735,7 +755,9 @@ pub const TypeChecker = struct {
         });
     }
 
-    fn analyze_block(checker: *TypeChecker, node: *Ast.Node, block: Ast.Block) InnerError!void {
+    fn analyze_block(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+        const block: *Ast.Block = &node.data.block;
+
         var scope_guard = checker.lexical_context.begin_scope() catch |oom| oom_panic(oom);
         defer scope_guard.end_scope();
 
@@ -761,9 +783,8 @@ pub const TypeChecker = struct {
     fn analyze_function_literal(
         checker: *TypeChecker,
         node: *Ast.Node,
-        function_literal: Ast.FunctionLiteral,
     ) InnerError!void {
-        assert(node.data == .function_literal);
+        const function_literal: *Ast.FunctionLiteral = node.data.function_literal;
 
         var scope_guard = checker.lexical_context.begin_scope() catch |oom| oom_panic(oom);
         defer scope_guard.end_scope();
@@ -857,9 +878,8 @@ pub const TypeChecker = struct {
     fn analyze_declaration(
         checker: *TypeChecker,
         node: *Ast.Node,
-        declaration: Ast.Declaration,
     ) InnerError!void {
-        assert(node.data == .declaration);
+        const declaration: *Ast.Declaration = &node.data.declaration;
 
         const identifier = checker.get_symbol(declaration.identifier);
 
@@ -1139,8 +1159,9 @@ pub const TypeChecker = struct {
     fn analyze_binary_op(
         checker: *TypeChecker,
         node: *Ast.Node,
-        binary_op: *Ast.BinaryOp,
     ) InnerError!void {
+        const binary_op: *Ast.BinaryOp = &node.data.binary_op;
+
         try checker.analyze(binary_op.lhs);
         try checker.analyze(binary_op.rhs);
 
@@ -1555,6 +1576,13 @@ pub const TypeChecker = struct {
         type: *Type,
         value_kind: ValueKind,
         comptime_value: ?ComptimeValue = null,
+        pub fn from_annotated_node(node: *Ast.Node) AnnotateOptions {
+            return .{
+                .type = node.type.?,
+                .value_kind = node.value_kind,
+                .comptime_value = node.comptime_value,
+            };
+        }
     };
     pub fn annotate(node: *Ast.Node, options: AnnotateOptions) void {
         assert(node.type == null);
