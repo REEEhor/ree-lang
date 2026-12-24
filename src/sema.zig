@@ -192,7 +192,52 @@ pub const ComptimeValue = union(enum) {
     boolean: bool,
 
     pub const Integer = i64;
+
+    pub fn as_integer(comptime_value: ComptimeValue) ?Integer {
+        return switch (comptime_value) {
+            .integer => |integer_value| integer_value,
+            else => null,
+        };
+    }
+    pub fn as_boolean(comptime_value: ComptimeValue) ?bool {
+        return switch (comptime_value) {
+            .boolean => |boolean_value| boolean_value,
+            else => null,
+        };
+    }
 };
+
+const ComptimeValuePair: type = create_ComptimeValuePair: {
+    // Yummy Zig's comptime :P
+    const info = @typeInfo(ComptimeValue).@"union";
+    var field_types: [info.fields.len]type = undefined;
+
+    for (info.fields, &field_types) |source_field, *field| {
+        field.* = struct { source_field.type, source_field.type };
+    }
+
+    break :create_ComptimeValuePair @Union( //
+        .auto, std.meta.Tag(ComptimeValue), //
+        std.meta.fieldNames(ComptimeValue), //
+        &field_types, &@splat(.{ .@"align" = null }) //
+    );
+};
+fn comptime_pair_of_same_value_kind(
+    value1: ComptimeValue,
+    value2: ComptimeValue,
+) ?ComptimeValuePair {
+    // Yummy Zig's inline else :P
+    return switch (value1) {
+        inline else => |payload1, tag| switch (value2) {
+            tag => |payload2| @unionInit(
+                ComptimeValuePair,
+                @tagName(tag),
+                .{ payload1, payload2 },
+            ),
+            inline else => null,
+        },
+    };
+}
 
 pub const ValueKind = enum {
     lvalue,
@@ -1228,15 +1273,97 @@ pub const TypeChecker = struct {
             },
         };
 
-        // TODO: Compute the comptime-value below
-        //
-        // var result_comptime_value: ?ComptimeValue = null;
-        // _ = &result_comptime_value;
+        var result_comptime_value: ?ComptimeValue = null;
+
+        comptute_comptime_value: {
+            const rhs_value = binary_op.rhs.comptime_value orelse break :comptute_comptime_value;
+
+            if (rhs_value.as_integer()) |rhs| if (rhs == 0) {
+                switch (binary_op.kind) {
+                    .div => checker.reporter.warn(checker.loc_of(node), "You are dividing by zero here, this will crash at runtime ;)", .{}),
+                    .mod => checker.reporter.warn(checker.loc_of(node), "You are \"modul-ing\" by zero here, this will crash at runtime ;)", .{}),
+                    else => {},
+                }
+            };
+
+            const lhs_value = binary_op.lhs.comptime_value orelse break :comptute_comptime_value;
+
+            switch (binary_op.kind) {
+                inline //
+                .add,
+                .sub,
+                .mul,
+                .div,
+                .mod,
+                .bit_and,
+                .bit_or,
+                .bit_xor,
+                .cmp_lt,
+                .cmp_gt,
+                .cmp_lteq,
+                .cmp_gteq,
+                => |op_kind| {
+                    const lhs = lhs_value.as_integer() orelse break :comptute_comptime_value;
+                    const rhs = rhs_value.as_integer() orelse break :comptute_comptime_value;
+                    result_comptime_value = switch (comptime op_kind) {
+                        .add => .{ .integer = lhs +% rhs },
+                        .sub => .{ .integer = lhs -% rhs },
+                        .mul => .{ .integer = lhs *% rhs },
+                        .div => blk: {
+                            if (rhs == 0) break :blk null;
+                            break :blk .{ .integer = @divTrunc(lhs, rhs) };
+                        },
+                        .mod => blk: {
+                            if (rhs == 0) break :blk null;
+                            break :blk .{ .integer = @rem(lhs, rhs) };
+                        },
+                        .bit_and => .{ .integer = lhs & rhs },
+                        .bit_or => .{ .integer = lhs | rhs },
+                        .bit_xor => .{ .integer = lhs ^ rhs },
+                        .cmp_lt => .{ .boolean = lhs < rhs },
+                        .cmp_gt => .{ .boolean = lhs > rhs },
+                        .cmp_lteq => .{ .boolean = lhs <= rhs },
+                        .cmp_gteq => .{ .boolean = lhs >= rhs },
+                        else => comptime unreachable,
+                    };
+                },
+
+                .cmp_eq,
+                .cmp_neq,
+                => {
+                    const pair = comptime_pair_of_same_value_kind(lhs_value, rhs_value) orelse break :comptute_comptime_value;
+                    switch (pair) {
+                        inline else => |lhs_and_rhs| {
+                            const lhs, const rhs = lhs_and_rhs;
+                            result_comptime_value = .{ .boolean = lhs == rhs };
+                        },
+                    }
+                },
+
+                inline //
+                .logic_and,
+                .logic_or,
+                => |op_kind| {
+                    const lhs = lhs_value.as_boolean() orelse break :comptute_comptime_value;
+                    const rhs = rhs_value.as_boolean() orelse break :comptute_comptime_value;
+                    result_comptime_value = switch (comptime op_kind) {
+                        .logic_and => .{ .boolean = lhs and rhs },
+                        .logic_or => .{ .boolean = lhs or rhs },
+                        else => comptime unreachable,
+                    };
+                },
+
+                .array_access,
+                => {
+                    // TODO:
+                },
+            }
+        }
 
         annotate(node, .{
             .type = result_type,
             .value_kind = .non_lvalue,
-            .comptime_value = null,
+            .comptime_value = result_comptime_value,
         });
     }
 

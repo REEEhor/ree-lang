@@ -9,9 +9,9 @@
               └─body: [2:27-5:1][void] block with 2 statements:
                       ├─0: [3:5-3:35][void] declaration(var) of 'x'
                       │    ├─type: [3:12-3:14][type|i64] identifier 'i64'
-                      │    └─init: [3:18-3:35][i64] binary_op(mul)
-                      │            ├─lhs: [3:18-3:30][i64] parentheses
-                      │            │      └─in: [3:19-3:29][i64] binary_op(add)
+                      │    └─init: [3:18-3:35][i64|900] binary_op(mul)
+                      │            ├─lhs: [3:18-3:30][i64|30] parentheses
+                      │            │      └─in: [3:19-3:29][i64|30] binary_op(add)
                       │            │            ├─lhs: [3:19-3:20][i64|10] integer_literal '10'
                       │            │            └─rhs: [3:24-3:29][i64|20] parentheses
                       │            │                   └─in: [3:25-3:28][i64|20] parentheses
