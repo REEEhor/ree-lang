@@ -92,8 +92,8 @@ pub const FnHeader = struct {
 };
 
 comptime {
-    for (@typeInfo(TypeChecker).@"struct".decls) |decl| {
-        _ = &@field(TypeChecker, decl.name);
+    for (@typeInfo(Sema).@"struct".decls) |decl| {
+        _ = &@field(Sema, decl.name);
     }
 }
 
@@ -339,7 +339,7 @@ pub const FunctionDefinitionWithId = struct {
     }
 };
 
-pub const TypeChecker = struct {
+pub const Sema = struct {
     arena: std.mem.Allocator,
 
     ast: Ast,
@@ -357,18 +357,18 @@ pub const TypeChecker = struct {
 
     const InnerError = error{ already_reported, TODO };
 
-    pub fn type_check(checker: *TypeChecker) error{ type_check, TODO }!void {
-        checker.analyze(checker.ast.root) catch |err| switch (err) {
+    pub fn type_check(sema: *Sema) error{ type_check, TODO }!void {
+        sema.analyze(sema.ast.root) catch |err| switch (err) {
             InnerError.already_reported => return error.type_check,
             InnerError.TODO => return error.TODO,
         };
     }
 
-    pub fn get_fn_ptr(checker: TypeChecker, fn_id: FunctionId) *FunctionDefinition {
-        return &checker.function_definitions.items[fn_id.index];
+    pub fn get_fn_ptr(sema: Sema, fn_id: FunctionId) *FunctionDefinition {
+        return &sema.function_definitions.items[fn_id.index];
     }
-    pub fn get_fn(checker: TypeChecker, fn_id: FunctionId) FunctionDefinitionWithId {
-        const definition = checker.function_definitions.items[fn_id.index];
+    pub fn get_fn(sema: Sema, fn_id: FunctionId) FunctionDefinitionWithId {
+        const definition = sema.function_definitions.items[fn_id.index];
         return FunctionDefinitionWithId{
             .parameter_types = definition.parameter_types,
             .return_type = definition.return_type,
@@ -377,41 +377,41 @@ pub const TypeChecker = struct {
             .id = fn_id,
         };
     }
-    pub fn register_fn(checker: *TypeChecker, fn_def: FunctionDefinition) FunctionId {
-        checker.function_definitions.append(checker.arena, fn_def) catch |oom| oom_panic(oom);
-        return .from_int(@intCast(checker.function_definitions.items.len - 1));
+    pub fn register_fn(sema: *Sema, fn_def: FunctionDefinition) FunctionId {
+        sema.function_definitions.append(sema.arena, fn_def) catch |oom| oom_panic(oom);
+        return .from_int(@intCast(sema.function_definitions.items.len - 1));
     }
 
-    fn analyze(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+    fn analyze(sema: *Sema, node: *Ast.Node) InnerError!void {
         return switch (node.data) {
-            .root => checker.analyze_root(node),
+            .root => sema.analyze_root(node),
 
             // === Expressions ===
-            .integer_literal => checker.analyze_integer_literal(node),
-            .string_literal => checker.analyze_string_literal(node),
-            .function_literal => checker.analyze_function_literal(node),
+            .integer_literal => sema.analyze_integer_literal(node),
+            .string_literal => sema.analyze_string_literal(node),
+            .function_literal => sema.analyze_function_literal(node),
             // .struct_literal => TODO
-            .identifier => checker.analyze_identifier(node),
-            .binary_op => checker.analyze_binary_op(node),
-            .unary_op => checker.analyze_unary_op(node),
-            .function_call => checker.analyze_function_call(node),
-            .parentheses => checker.analyze_parenthesis(node),
+            .identifier => sema.analyze_identifier(node),
+            .binary_op => sema.analyze_binary_op(node),
+            .unary_op => sema.analyze_unary_op(node),
+            .function_call => sema.analyze_function_call(node),
+            .parentheses => sema.analyze_parenthesis(node),
             // .field_access => TODO
-            .@"if" => checker.analyze_if(node),
+            .@"if" => sema.analyze_if(node),
             // .deref => TODO,
-            .return_statement => checker.analyze_return_statement(node),
-            .pointer_to => checker.analyze_pointer_to(node),
+            .return_statement => sema.analyze_return_statement(node),
+            .pointer_to => sema.analyze_pointer_to(node),
 
             // === Statements ===
-            .declaration => checker.analyze_declaration(node),
-            .block => checker.analyze_block(node),
+            .declaration => sema.analyze_declaration(node),
+            .block => sema.analyze_block(node),
             // .assignment => TODO
             // .assign_arith_op => TODO,
             // .@"while" => TODO,
 
             // === Types ===
-            .type_slice => checker.analyze_type_slice(node),
-            .type_function_ptr => checker.analyze_type_function_ptr(node),
+            .type_slice => sema.analyze_type_slice(node),
+            .type_function_ptr => sema.analyze_type_function_ptr(node),
             // .type_struct => TODO
 
             // === Msc ===
@@ -420,42 +420,42 @@ pub const TypeChecker = struct {
             .implicit_coersion => @panic("Unexpected node type implicit coersion - this node should not be present in the AST"),
 
             else => |_, tag| {
-                checker.reporter.err(checker.loc_of(node), "TODO: semantic analysis of '{t}'", .{tag});
+                sema.reporter.err(sema.loc_of(node), "TODO: semantic analysis of '{t}'", .{tag});
                 return InnerError.already_reported;
             },
         };
     }
 
-    fn analyze_parenthesis(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+    fn analyze_parenthesis(sema: *Sema, node: *Ast.Node) InnerError!void {
         const parentheses = node.data.parentheses;
-        try checker.analyze(parentheses.inner);
+        try sema.analyze(parentheses.inner);
         annotate(node, .from_annotated_node(parentheses.inner));
     }
 
-    fn analyze_if(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+    fn analyze_if(sema: *Sema, node: *Ast.Node) InnerError!void {
         const if_info: *Ast.If = &node.data.@"if";
 
-        try checker.analyze(if_info.condition);
-        _ = try checker.expect_type_tag(if_info.condition, &.{.bool});
+        try sema.analyze(if_info.condition);
+        _ = try sema.expect_type_tag(if_info.condition, &.{.bool});
 
-        try checker.analyze(if_info.then_value);
+        try sema.analyze(if_info.then_value);
 
         var value_kind: ValueKind = .non_lvalue;
         var comptime_value: ?ComptimeValue = null;
 
         if (if_info.else_value) |*else_value| {
-            try checker.analyze(else_value.*);
+            try sema.analyze(else_value.*);
 
-            const coersion_target_type = checker.get_common_coersion_upper_bound_type(if_info.then_value.type.?, else_value.*.type.?) orelse {
-                checker.reporter.err(checker.loc_of(node), "The branches in this 'if' have types '{f}' and '{f}', which cannot coerce into each other.", .{
-                    checker.fmt_type(if_info.then_value.type),
-                    checker.fmt_type(else_value.*.type),
+            const coersion_target_type = sema.get_common_coersion_upper_bound_type(if_info.then_value.type.?, else_value.*.type.?) orelse {
+                sema.reporter.err(sema.loc_of(node), "The branches in this 'if' have types '{f}' and '{f}', which cannot coerce into each other.", .{
+                    sema.fmt_type(if_info.then_value.type),
+                    sema.fmt_type(else_value.*.type),
                 });
                 return InnerError.already_reported;
             };
 
-            checker.coerce(else_value, coersion_target_type) catch @panic("This coersion should always succeed");
-            checker.coerce(&if_info.then_value, coersion_target_type) catch @panic("This coersion should always succeed");
+            sema.coerce(else_value, coersion_target_type) catch @panic("This coersion should always succeed");
+            sema.coerce(&if_info.then_value, coersion_target_type) catch @panic("This coersion should always succeed");
 
             if (if_info.then_value.value_kind == .lvalue and else_value.*.value_kind == .lvalue) {
                 value_kind = .lvalue;
@@ -468,8 +468,8 @@ pub const TypeChecker = struct {
                     else_value.*.comptime_value;
             }
         } else {
-            _ = checker.expect_type_tag(if_info.then_value, &.{ .void, .never }) catch |err| {
-                checker.reporter.info(.no_location, "The then-branch of 'if' without an else-branch must have a type void.", .{});
+            _ = sema.expect_type_tag(if_info.then_value, &.{ .void, .never }) catch |err| {
+                sema.reporter.info(.no_location, "The then-branch of 'if' without an else-branch must have a type void.", .{});
                 return err;
             };
         }
@@ -481,85 +481,85 @@ pub const TypeChecker = struct {
         });
     }
 
-    fn analyze_type_function_ptr(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+    fn analyze_type_function_ptr(sema: *Sema, node: *Ast.Node) InnerError!void {
         const header_node = node.data.type_function_ptr.header;
         const header: *Ast.FunctionHeader = header_node.data.function_header;
 
-        const parameter_types: []*Type = checker.arena.alloc(*Type, header.params.len) catch |oom| oom_panic(oom);
+        const parameter_types: []*Type = sema.arena.alloc(*Type, header.params.len) catch |oom| oom_panic(oom);
         for (header.params, parameter_types) |*param_node, *result_param_type| {
-            result_param_type.* = try checker.analyze_type(param_node.data.parameter.type);
+            result_param_type.* = try sema.analyze_type(param_node.data.parameter.type);
         }
-        var return_type: *Type = checker.type_id(.void);
+        var return_type: *Type = sema.type_id(.void);
         if (header.return_type) |explicit_return_type| {
-            return_type = try checker.analyze_type(explicit_return_type);
+            return_type = try sema.analyze_type(explicit_return_type);
         }
 
-        const function_pointer_type: *Type = checker.type_id(.{ .function_pointer = .{
+        const function_pointer_type: *Type = sema.type_id(.{ .function_pointer = .{
             .parameter_types = parameter_types,
             .return_type = return_type,
         } });
 
         annotate(node, .{
-            .type = checker.type_id(.type),
+            .type = sema.type_id(.type),
             .value_kind = .non_lvalue,
             .comptime_value = .{ .type = function_pointer_type },
         });
     }
 
-    fn analyze_root(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+    fn analyze_root(sema: *Sema, node: *Ast.Node) InnerError!void {
         const root: *Ast.Root = &node.data.root;
 
-        var builtins_scope_guard = checker.lexical_context.begin_scope() catch |oom| oom_panic(oom);
+        var builtins_scope_guard = sema.lexical_context.begin_scope() catch |oom| oom_panic(oom);
         defer builtins_scope_guard.end_scope();
 
         const builtin_values: []const struct { []const u8, ComptimeValue } = &.{
-            .{ "void", .{ .type = checker.type_id(.void) } },
-            .{ "i64", .{ .type = checker.type_id(.i64) } },
-            .{ "bool", .{ .type = checker.type_id(.bool) } },
-            .{ "type", .{ .type = checker.type_id(.type) } },
-            .{ "never", .{ .type = checker.type_id(.never) } },
+            .{ "void", .{ .type = sema.type_id(.void) } },
+            .{ "i64", .{ .type = sema.type_id(.i64) } },
+            .{ "bool", .{ .type = sema.type_id(.bool) } },
+            .{ "type", .{ .type = sema.type_id(.type) } },
+            .{ "never", .{ .type = sema.type_id(.never) } },
             .{ "true", .{ .boolean = true } },
             .{ "false", .{ .boolean = false } },
         };
         for (builtin_values) |builtin_type| {
             const identifier, const value = builtin_type;
             const data: SymbolData = switch (value) {
-                .type => .init(checker.type_id(.type), null, value),
-                .boolean => .init(checker.type_id(.bool), null, value),
+                .type => .init(sema.type_id(.type), null, value),
+                .boolean => .init(sema.type_id(.bool), null, value),
                 .integer, .function, .void => unreachable,
             };
-            const register_result = checker.lexical_context.register_symbol(
-                checker.get_symbol(identifier),
+            const register_result = sema.lexical_context.register_symbol(
+                sema.get_symbol(identifier),
                 data,
             ) catch |oom| oom_panic(oom);
             assert(register_result == .ok);
         }
 
-        var globals_scope_guard = checker.lexical_context.begin_scope() catch |oom| oom_panic(oom);
+        var globals_scope_guard = sema.lexical_context.begin_scope() catch |oom| oom_panic(oom);
         defer globals_scope_guard.end_scope();
 
         for (root.declarations) |*decl| {
-            try checker.analyze(decl);
+            try sema.analyze(decl);
         }
     }
 
     fn analyze_function_call(
-        checker: *TypeChecker,
+        sema: *Sema,
         node: *Ast.Node,
     ) InnerError!void {
         const function_call: *Ast.FunctionCall = &node.data.function_call;
 
-        try checker.analyze(function_call.function);
+        try sema.analyze(function_call.function);
         const parameter_types: []*Type, const return_type: *Type = switch (function_call.function.type.?.*) {
             .function => |fn_id| blk: {
-                const fn_def = checker.get_fn(fn_id);
+                const fn_def = sema.get_fn(fn_id);
                 break :blk .{ fn_def.parameter_types, fn_def.return_type };
             },
             .function_pointer => |function_ptr| .{ function_ptr.parameter_types, function_ptr.return_type },
             // TODO: also consider `never` as a callable type
             // .never => TODO
             else => |*unexpected_type| {
-                checker.reporter.err(checker.loc_of(function_call.function), "This expression has the type '{f}', which cannot be called as a function.", .{checker.fmt_type(unexpected_type)});
+                sema.reporter.err(sema.loc_of(function_call.function), "This expression has the type '{f}', which cannot be called as a function.", .{sema.fmt_type(unexpected_type)});
                 return InnerError.already_reported;
             },
         };
@@ -567,13 +567,13 @@ pub const TypeChecker = struct {
         var got_arguments_error: bool = false;
 
         if (parameter_types.len != function_call.args.len) {
-            checker.reporter.err(checker.loc_of(node), "There are {d} arguments, but the function expects {d}.", .{ parameter_types.len, function_call.args.len });
+            sema.reporter.err(sema.loc_of(node), "There are {d} arguments, but the function expects {d}.", .{ parameter_types.len, function_call.args.len });
             got_arguments_error = true;
         }
         const len = @min(function_call.args.len, parameter_types.len);
         for (function_call.args[0..len], parameter_types[0..len]) |*argument, expected_type| {
-            try checker.analyze(argument);
-            checker.check_implicit_typecast(expected_type, argument) catch |err| {
+            try sema.analyze(argument);
+            sema.check_implicit_typecast(expected_type, argument) catch |err| {
                 if (err == InnerError.already_reported) {
                     got_arguments_error = true;
                 } else {
@@ -582,14 +582,14 @@ pub const TypeChecker = struct {
             };
         }
         for (function_call.args[len..]) |*argument| {
-            try checker.analyze(argument);
+            try sema.analyze(argument);
         }
 
         if (got_arguments_error) {
             if (function_call.function.comptime_value) |function| {
-                const fn_def = checker.get_fn(function.function);
+                const fn_def = sema.get_fn(function.function);
                 const definition_header = fn_def.ast.data.function_literal.header;
-                checker.reporter.help(checker.loc_of(definition_header), "The function is defined here:", .{});
+                sema.reporter.help(sema.loc_of(definition_header), "The function is defined here:", .{});
             }
             return InnerError.already_reported;
         }
@@ -601,56 +601,56 @@ pub const TypeChecker = struct {
         });
     }
 
-    fn analyze_return_statement(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+    fn analyze_return_statement(sema: *Sema, node: *Ast.Node) InnerError!void {
         const return_statement: *Ast.Return = &node.data.return_statement;
 
-        const fn_header_node: *Ast.Node = checker.current_fn_header orelse {
-            checker.reporter.err(checker.loc_of(node), "A 'return' outside of any function, what are you returning from? o.O", .{});
+        const fn_header_node: *Ast.Node = sema.current_fn_header orelse {
+            sema.reporter.err(sema.loc_of(node), "A 'return' outside of any function, what are you returning from? o.O", .{});
             return InnerError.already_reported;
         };
         const fn_header: *Ast.FunctionHeader = fn_header_node.data.function_header;
-        const expected_return_type: *Type = if (fn_header.return_type) |ret| ret.comptime_value.?.type else checker.type_id(.void);
+        const expected_return_type: *Type = if (fn_header.return_type) |ret| ret.comptime_value.?.type else sema.type_id(.void);
 
         const actual_return_type: *Type = actual_return_type: {
             const return_value_node: *Ast.Node = return_statement.return_value orelse {
-                break :actual_return_type checker.type_id(.void);
+                break :actual_return_type sema.type_id(.void);
             };
-            try checker.analyze(return_value_node);
+            try sema.analyze(return_value_node);
             break :actual_return_type return_value_node.type.?;
         };
 
-        if (!checker.is_implicit_cast_possible(.{ .to = expected_return_type, .from = actual_return_type })) {
-            checker.reporter.err(checker.loc_of(node), "Returning '{f}' from a function with return type '{f}'.", .{ checker.fmt_type(actual_return_type), checker.fmt_type(expected_return_type) });
+        if (!sema.is_implicit_cast_possible(.{ .to = expected_return_type, .from = actual_return_type })) {
+            sema.reporter.err(sema.loc_of(node), "Returning '{f}' from a function with return type '{f}'.", .{ sema.fmt_type(actual_return_type), sema.fmt_type(expected_return_type) });
             if (fn_header.return_type) |return_type_decl| {
-                checker.reporter.help(checker.loc_of(return_type_decl), "Return type '{f}' is declared here:", .{checker.fmt_type(expected_return_type)});
+                sema.reporter.help(sema.loc_of(return_type_decl), "Return type '{f}' is declared here:", .{sema.fmt_type(expected_return_type)});
             } else {
                 const span: TokenSpan = .init(fn_header_node.span.end, fn_header_node.span.end.plus(1));
-                checker.reporter.help(checker.loc_of(span), "Return type '{f}' is implitly declared here.", .{checker.fmt_type(expected_return_type)});
+                sema.reporter.help(sema.loc_of(span), "Return type '{f}' is implitly declared here.", .{sema.fmt_type(expected_return_type)});
             }
             return InnerError.already_reported;
         }
 
         annotate(node, .{
-            .type = checker.type_id(.never),
+            .type = sema.type_id(.never),
             .value_kind = .lvalue,
             .comptime_value = null,
         });
     }
 
-    fn analyze_type_slice(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+    fn analyze_type_slice(sema: *Sema, node: *Ast.Node) InnerError!void {
         const type_slice: *Ast.TypeSlice = &node.data.type_slice;
-        const child_type: *Type = try checker.analyze_type(type_slice.child_type);
-        const slice_type: *Type = checker.type_id(.{ .slice = .{ .child = child_type } });
+        const child_type: *Type = try sema.analyze_type(type_slice.child_type);
+        const slice_type: *Type = sema.type_id(.{ .slice = .{ .child = child_type } });
         annotate(node, .{
-            .type = checker.type_id(.type),
+            .type = sema.type_id(.type),
             .value_kind = .non_lvalue,
             .comptime_value = .{ .type = slice_type },
         });
     }
 
-    fn analyze_string_literal(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+    fn analyze_string_literal(sema: *Sema, node: *Ast.Node) InnerError!void {
         assert(node.data == .string_literal);
-        const string_type: *Type = checker.type_id(.{ .slice = .{ .child = checker.type_id(.i64) } });
+        const string_type: *Type = sema.type_id(.{ .slice = .{ .child = sema.type_id(.i64) } });
         annotate(node, .{
             .type = string_type,
             .value_kind = .non_lvalue,
@@ -659,21 +659,21 @@ pub const TypeChecker = struct {
     }
 
     fn analyze_pointer_to(
-        checker: *TypeChecker,
+        sema: *Sema,
         node: *Ast.Node,
     ) InnerError!void {
         const addressof: Ast.AddressOf = node.data.pointer_to;
-        try checker.analyze(addressof.child);
+        try sema.analyze(addressof.child);
 
         switch (addressof.child.type.?.*) {
             .type => {
                 var comptime_value: ?ComptimeValue = null;
                 if (addressof.child.comptime_value) |child_value| {
                     const pointer_to_child: Type = .{ .pointer = .{ .child = child_value.type } };
-                    comptime_value = .{ .type = checker.type_id(pointer_to_child) };
+                    comptime_value = .{ .type = sema.type_id(pointer_to_child) };
                 }
                 annotate(node, .{
-                    .type = checker.type_id(.type),
+                    .type = sema.type_id(.type),
                     .value_kind = .non_lvalue,
                     .comptime_value = comptime_value,
                 });
@@ -681,12 +681,12 @@ pub const TypeChecker = struct {
             },
             else => {
                 if (addressof.child.value_kind != .lvalue) {
-                    checker.reporter.err(checker.loc_of(node), "Cannot take address of a non-lvalue.", .{});
+                    sema.reporter.err(sema.loc_of(node), "Cannot take address of a non-lvalue.", .{});
                     return InnerError.already_reported;
                 }
                 const new_type: Type = .{ .pointer = .{ .child = addressof.child.type.? } };
                 annotate(node, .{
-                    .type = checker.type_id(new_type),
+                    .type = sema.type_id(new_type),
                     .value_kind = .non_lvalue,
                     .comptime_value = null,
                 });
@@ -696,18 +696,18 @@ pub const TypeChecker = struct {
     }
 
     fn analyze_unary_op(
-        checker: *TypeChecker,
+        sema: *Sema,
         node: *Ast.Node,
     ) InnerError!void {
         const unary_op: Ast.UnaryOp = node.data.unary_op;
 
-        try checker.analyze(unary_op.operand);
+        try sema.analyze(unary_op.operand);
 
         var unary_op_value: ?ComptimeValue = null;
 
         switch (unary_op.kind) {
             inline .plus, .minus, .bit_negate => |arith_op_kind| {
-                _ = try checker.expect_type_tag(unary_op.operand, &.{.i64});
+                _ = try sema.expect_type_tag(unary_op.operand, &.{.i64});
 
                 // Compute comptime value
                 if (unary_op.operand.comptime_value) |comptime_value| switch (comptime_value) {
@@ -717,7 +717,7 @@ pub const TypeChecker = struct {
                         .minus => {
                             var new_value: ComptimeValue.Integer = value;
                             new_value = std.math.negate(new_value) catch {
-                                checker.reporter.err(checker.loc_of(node), "Cannot represent the value -{d} with the type '{f}'.", .{ new_value, checker.fmt_type(unary_op.operand.type) });
+                                sema.reporter.err(sema.loc_of(node), "Cannot represent the value -{d} with the type '{f}'.", .{ new_value, sema.fmt_type(unary_op.operand.type) });
                                 return InnerError.already_reported;
                             };
                             unary_op_value = .{ .integer = new_value };
@@ -728,7 +728,7 @@ pub const TypeChecker = struct {
                 };
             },
             .logic_not => {
-                _ = try checker.expect_type_tag(unary_op.operand, &.{.bool});
+                _ = try sema.expect_type_tag(unary_op.operand, &.{.bool});
 
                 if (unary_op.operand.comptime_value) |comptime_value| {
                     switch (comptime_value) {
@@ -746,12 +746,12 @@ pub const TypeChecker = struct {
         });
     }
 
-    fn analyze_identifier(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+    fn analyze_identifier(sema: *Sema, node: *Ast.Node) InnerError!void {
         assert(node.data == .identifier);
 
-        const identifier: Symbol = checker.get_symbol(node);
-        const symbol_data = checker.lexical_context.find_symbol(identifier) orelse {
-            checker.reporter.err(checker.loc_of(node), "Unknown identifer '{s}' :(", .{checker.ast.text_at(node)});
+        const identifier: Symbol = sema.get_symbol(node);
+        const symbol_data = sema.lexical_context.find_symbol(identifier) orelse {
+            sema.reporter.err(sema.loc_of(node), "Unknown identifer '{s}' :(", .{sema.ast.text_at(node)});
             return InnerError.already_reported;
         };
         node.data.identifier.symbol_data = symbol_data;
@@ -762,18 +762,18 @@ pub const TypeChecker = struct {
         });
     }
 
-    fn analyze_block(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+    fn analyze_block(sema: *Sema, node: *Ast.Node) InnerError!void {
         const block: *Ast.Block = &node.data.block;
 
-        var scope_guard = checker.lexical_context.begin_scope() catch |oom| oom_panic(oom);
+        var scope_guard = sema.lexical_context.begin_scope() catch |oom| oom_panic(oom);
         defer scope_guard.end_scope();
 
         for (block.statements) |*statement| {
-            try checker.analyze(statement);
+            try sema.analyze(statement);
         }
 
         var annotation = AnnotateOptions{
-            .type = checker.type_id(.void),
+            .type = sema.type_id(.void),
             .value_kind = .non_lvalue,
             .comptime_value = null,
         };
@@ -788,24 +788,24 @@ pub const TypeChecker = struct {
     }
 
     fn analyze_function_literal(
-        checker: *TypeChecker,
+        sema: *Sema,
         node: *Ast.Node,
     ) InnerError!void {
         const function_literal: *Ast.FunctionLiteral = node.data.function_literal;
 
-        var scope_guard = checker.lexical_context.begin_scope() catch |oom| oom_panic(oom);
+        var scope_guard = sema.lexical_context.begin_scope() catch |oom| oom_panic(oom);
         defer scope_guard.end_scope();
 
         const header: *Ast.FunctionHeader = function_literal.header.data.function_header;
 
-        const parameter_types = checker.arena.alloc(*Type, header.params.len) catch |oom| oom_panic(oom);
+        const parameter_types = sema.arena.alloc(*Type, header.params.len) catch |oom| oom_panic(oom);
 
         // Register parameter identifiers into the lexical scope
         for (header.params, parameter_types) |*parameter_node, *result_parameter_type| {
             const parameter: *Ast.Parameter = &parameter_node.data.parameter;
 
-            try checker.analyze(parameter.type);
-            _ = try checker.expect_type_tag(parameter.type, &.{.type});
+            try sema.analyze(parameter.type);
+            _ = try sema.expect_type_tag(parameter.type, &.{.type});
             const parameters_type: *Type = parameter.type.comptime_value.?.type;
             result_parameter_type.* = parameters_type;
 
@@ -813,21 +813,21 @@ pub const TypeChecker = struct {
                 // The parameter is unnamed => we don't have to register any identifier
                 continue;
             };
-            const identifier: Symbol = checker.get_symbol(identifier_token);
+            const identifier: Symbol = sema.get_symbol(identifier_token);
 
             const data: SymbolData = .init(parameters_type, parameter_node, null);
-            const register_result = checker.lexical_context.register_symbol(identifier, data) catch |oom| oom_panic(oom);
+            const register_result = sema.lexical_context.register_symbol(identifier, data) catch |oom| oom_panic(oom);
             switch (register_result) {
                 .ok => |registered_symbol_data| {
                     parameter.symbol_data = registered_symbol_data;
                 },
                 .duplicate => |duplicate| {
-                    const identifier_text = checker.get_symbol_text(identifier);
+                    const identifier_text = sema.get_symbol_text(identifier);
                     if (duplicate.declaration_node) |decl_node| {
-                        checker.reporter.err(checker.loc_of(identifier_token), "Duplicate parameter '{s}'.", .{identifier_text});
-                        checker.reporter.err(checker.loc_of(decl_node), "Parameter with the identifier '{s}' has already been declared here:", .{identifier_text});
+                        sema.reporter.err(sema.loc_of(identifier_token), "Duplicate parameter '{s}'.", .{identifier_text});
+                        sema.reporter.err(sema.loc_of(decl_node), "Parameter with the identifier '{s}' has already been declared here:", .{identifier_text});
                     } else {
-                        checker.reporter.err(checker.loc_of(identifier_token), "Parameter '{s}' shadows a builtin with the same name.", .{identifier_text});
+                        sema.reporter.err(sema.loc_of(identifier_token), "Parameter '{s}' shadows a builtin with the same name.", .{identifier_text});
                     }
                     return InnerError.already_reported;
                 },
@@ -835,25 +835,25 @@ pub const TypeChecker = struct {
         }
 
         const return_type: *Type = return_type: {
-            const return_type_node: *Ast.Node = header.return_type orelse break :return_type checker.type_id(.void);
-            break :return_type try checker.analyze_type(return_type_node);
+            const return_type_node: *Ast.Node = header.return_type orelse break :return_type sema.type_id(.void);
+            break :return_type try sema.analyze_type(return_type_node);
         };
 
         {
-            const previous_fn_header = checker.current_fn_header;
-            checker.current_fn_header = function_literal.header;
-            try checker.analyze(function_literal.body);
-            checker.current_fn_header = previous_fn_header;
+            const previous_fn_header = sema.current_fn_header;
+            sema.current_fn_header = function_literal.header;
+            try sema.analyze(function_literal.body);
+            sema.current_fn_header = previous_fn_header;
         }
 
-        const fn_id: FunctionId = checker.register_fn(FunctionDefinition{
+        const fn_id: FunctionId = sema.register_fn(FunctionDefinition{
             .ast = node,
             .parameter_types = parameter_types,
             .return_type = return_type,
             .name = null,
         });
 
-        const function_literal_type: *Type = checker.type_id(.{ .function = fn_id });
+        const function_literal_type: *Type = sema.type_id(.{ .function = fn_id });
 
         annotate(node, .{
             .type = function_literal_type,
@@ -862,45 +862,45 @@ pub const TypeChecker = struct {
         });
     }
 
-    pub fn get_symbol_text(checker: *TypeChecker, symbol: Symbol) []const u8 {
-        return checker.symbol_manager.text(symbol);
+    pub fn get_symbol_text(sema: *Sema, symbol: Symbol) []const u8 {
+        return sema.symbol_manager.text(symbol);
     }
 
-    pub fn get_symbol(checker: *TypeChecker, piece_of_ast_or_string: anytype) Symbol {
+    pub fn get_symbol(sema: *Sema, piece_of_ast_or_string: anytype) Symbol {
         const T = @TypeOf(piece_of_ast_or_string);
         var text: []const u8 = undefined;
         if (comptime T == []const u8 or T == []u8) {
             text = piece_of_ast_or_string;
         } else {
-            text = checker.ast.text_at(piece_of_ast_or_string);
+            text = sema.ast.text_at(piece_of_ast_or_string);
         }
-        const symbol = checker.symbol_manager.get(text) catch |oom| oom_panic(oom);
+        const symbol = sema.symbol_manager.get(text) catch |oom| oom_panic(oom);
         return symbol;
     }
 
-    fn analyze_type(checker: *TypeChecker, node: *Ast.Node) InnerError!*Type {
-        try checker.analyze(node);
-        _ = try checker.expect_type_tag(node, &.{.type});
+    fn analyze_type(sema: *Sema, node: *Ast.Node) InnerError!*Type {
+        try sema.analyze(node);
+        _ = try sema.expect_type_tag(node, &.{.type});
         return node.comptime_value.?.type;
     }
 
     fn analyze_declaration(
-        checker: *TypeChecker,
+        sema: *Sema,
         node: *Ast.Node,
     ) InnerError!void {
         const declaration: *Ast.Declaration = &node.data.declaration;
 
-        const identifier = checker.get_symbol(declaration.identifier);
+        const identifier = sema.get_symbol(declaration.identifier);
 
         var maybe_decl_type: ?*Type = null;
         if (declaration.explicit_type) |type_node| {
-            maybe_decl_type = try checker.analyze_type(type_node);
+            maybe_decl_type = try sema.analyze_type(type_node);
         }
 
         var comptime_value: ?ComptimeValue = null;
 
         if (declaration.inital_value) |initial_value_node| {
-            try checker.analyze(initial_value_node);
+            try sema.analyze(initial_value_node);
 
             // Assign names to things that expect it.
             if (initial_value_node.comptime_value) |*value| {
@@ -925,7 +925,7 @@ pub const TypeChecker = struct {
                         //                                   ^~~~~~~~~~~~~~~~~~~~ function named 'myBar'
                         // ```
                         if (declaration.explicit_type == null) {
-                            const fn_def: *FunctionDefinition = checker.get_fn_ptr(fn_id);
+                            const fn_def: *FunctionDefinition = sema.get_fn_ptr(fn_id);
                             if (fn_def.name == null) fn_def.name = identifier;
                         }
                     },
@@ -938,14 +938,14 @@ pub const TypeChecker = struct {
         }
 
         const decl_type: *Type = maybe_decl_type orelse {
-            const identifier_text = checker.get_symbol_text(identifier);
-            checker.reporter.err(checker.loc_of(declaration.identifier), "Could not deduce the type of '{s}', please annotate the type.", .{identifier_text});
+            const identifier_text = sema.get_symbol_text(identifier);
+            sema.reporter.err(sema.loc_of(declaration.identifier), "Could not deduce the type of '{s}', please annotate the type.", .{identifier_text});
             return InnerError.already_reported;
         };
 
         if (declaration.inital_value) |initial_value| {
-            checker.check_implicit_typecast(decl_type, initial_value) catch |err| {
-                checker.reporter.help(checker.loc_of(declaration.explicit_type.?), "Type '{f}' required from here:", .{checker.fmt_type(decl_type)});
+            sema.check_implicit_typecast(decl_type, initial_value) catch |err| {
+                sema.reporter.help(sema.loc_of(declaration.explicit_type.?), "Type '{f}' required from here:", .{sema.fmt_type(decl_type)});
                 return err;
             };
         }
@@ -957,7 +957,7 @@ pub const TypeChecker = struct {
             .@"var" => comptime_value = null,
         }
 
-        const register_result = checker.lexical_context.register_symbol(
+        const register_result = sema.lexical_context.register_symbol(
             identifier,
             .init(decl_type, node, comptime_value),
         ) catch |oom| oom_panic(oom);
@@ -967,26 +967,26 @@ pub const TypeChecker = struct {
                 declaration.symbol_data = registered_symbol_data;
             },
             .duplicate => |duplicate| {
-                const identifier_text = checker.get_symbol_text(identifier);
+                const identifier_text = sema.get_symbol_text(identifier);
                 if (duplicate.declaration_node) |previous_declaration| {
-                    checker.reporter.err(checker.loc_of(declaration.identifier), "Duplicate definition of '{s}':", .{identifier_text});
-                    checker.reporter.help(checker.loc_of(previous_declaration), "Previous definition of '{s}' is here:", .{identifier_text});
+                    sema.reporter.err(sema.loc_of(declaration.identifier), "Duplicate definition of '{s}':", .{identifier_text});
+                    sema.reporter.help(sema.loc_of(previous_declaration), "Previous definition of '{s}' is here:", .{identifier_text});
                 } else {
-                    checker.reporter.err(checker.loc_of(declaration.identifier), "The identifier '{s}' shadows a builtin of the same name.", .{identifier_text});
+                    sema.reporter.err(sema.loc_of(declaration.identifier), "The identifier '{s}' shadows a builtin of the same name.", .{identifier_text});
                 }
                 return InnerError.already_reported;
             },
         }
 
         annotate(node, .{
-            .type = checker.type_id(.void),
+            .type = sema.type_id(.void),
             .value_kind = .non_lvalue,
             .comptime_value = null,
         });
     }
 
-    fn can_coerce_to_type_tag(checker: *TypeChecker, options: struct { to: Type.Tag, from: *Type }) bool {
-        _ = checker;
+    fn can_coerce_to_type_tag(sema: *Sema, options: struct { to: Type.Tag, from: *Type }) bool {
+        _ = sema;
 
         const to: Type.Tag = options.to;
         const from: *Type = options.from;
@@ -1007,7 +1007,7 @@ pub const TypeChecker = struct {
     }
 
     /// Returns `null` when the coersion would have been an identity.
-    fn get_coersion(checker: *TypeChecker, options: struct { to: *Type, from: *Type }) error{coersion_impossible}!?Coersion {
+    fn get_coersion(sema: *Sema, options: struct { to: *Type, from: *Type }) error{coersion_impossible}!?Coersion {
         const to = options.to;
         const from = options.from;
 
@@ -1018,7 +1018,7 @@ pub const TypeChecker = struct {
 
         // Functions can coerce into function pointers.
         if (from.* == .function and to.* == .function_pointer) {
-            const def = checker.get_fn(from.function);
+            const def = sema.get_fn(from.function);
             const ptr = to.function_pointer;
             return if (FnHeader.eql(def.header(), ptr.header())) Coersion.fn_to_fn_pointer else null;
         }
@@ -1028,13 +1028,13 @@ pub const TypeChecker = struct {
         return null;
     }
 
-    fn coerce_to_any_of(checker: *TypeChecker, node_ptr: **Ast.Node, possible_types: []const *Type) InnerError!void {
+    fn coerce_to_any_of(sema: *Sema, node_ptr: **Ast.Node, possible_types: []const *Type) InnerError!void {
         for (possible_types) |target_type| {
-            const maybe_coersion = checker.get_coersion(.{ .from = node_ptr.*.type.?, .to = target_type }) catch |err| {
+            const maybe_coersion = sema.get_coersion(.{ .from = node_ptr.*.type.?, .to = target_type }) catch |err| {
                 comptime assert(@TypeOf(err) == error{coersion_impossible});
                 continue;
             };
-            checker.apply_coersion(node_ptr, maybe_coersion, target_type);
+            sema.apply_coersion(node_ptr, maybe_coersion, target_type);
             return;
         }
 
@@ -1042,33 +1042,33 @@ pub const TypeChecker = struct {
 
         const ErrorFmt = struct {
             expected_types: []const *Type,
-            checker: *TypeChecker,
+            sema: *Sema,
             pub fn format(error_fmt: @This(), w: *std.Io.Writer) std.Io.Writer.Error!void {
                 if (error_fmt.expected_types.len > 1) {
                     try w.print("one of: ", .{});
                 }
                 for (error_fmt.expected_types, 0..) |typ, idx| {
                     if (idx != 0) try w.print(", ", .{});
-                    try w.print("'{f}'", .{error_fmt.checker.fmt_type(typ)});
+                    try w.print("'{f}'", .{error_fmt.sema.fmt_type(typ)});
                 }
             }
         };
 
-        checker.reporter.err(checker.loc_of(node_ptr.*), "This expression has the type '{f}', but {f} is expected here.", .{
-            checker.fmt_type(node_ptr.*.type),
-            ErrorFmt{ .expected_types = possible_types, .checker = checker },
+        sema.reporter.err(sema.loc_of(node_ptr.*), "This expression has the type '{f}', but {f} is expected here.", .{
+            sema.fmt_type(node_ptr.*.type),
+            ErrorFmt{ .expected_types = possible_types, .sema = sema },
         });
         return InnerError.already_reported;
     }
 
-    fn coerce(checker: *TypeChecker, node_ptr: **Ast.Node, target_type: *Type) InnerError!void {
-        return checker.coerce_to_any_of(node_ptr, &.{target_type});
+    fn coerce(sema: *Sema, node_ptr: **Ast.Node, target_type: *Type) InnerError!void {
+        return sema.coerce_to_any_of(node_ptr, &.{target_type});
     }
 
-    fn apply_coersion(checker: *TypeChecker, node_ptr: **Ast.Node, maybe_coersion: ?Coersion, target_type: *Type) void {
+    fn apply_coersion(sema: *Sema, node_ptr: **Ast.Node, maybe_coersion: ?Coersion, target_type: *Type) void {
         const coersion: Coersion = maybe_coersion orelse return;
 
-        const coersion_node: *Ast.Node = checker.arena.create(Ast.Node) catch |oom| oom_panic(oom);
+        const coersion_node: *Ast.Node = sema.arena.create(Ast.Node) catch |oom| oom_panic(oom);
         coersion_node.* = Ast.Node{
             .span = node_ptr.*.span,
             .data = .{ .implicit_coersion = Ast.ImplicitCoersion{
@@ -1088,16 +1088,16 @@ pub const TypeChecker = struct {
         node_ptr.* = coersion_node;
     }
 
-    fn coerce_to_common_upper_bound_type(checker: *TypeChecker, node1_ptr: **Ast.Node, node2_ptr: **Ast.Node) error{coersion_impossible}!*Type {
-        const common_type: *Type = get_common_coersion_upper_bound_type(checker, node1_ptr.*.type.?, node2_ptr.*.type.?) orelse {
+    fn coerce_to_common_upper_bound_type(sema: *Sema, node1_ptr: **Ast.Node, node2_ptr: **Ast.Node) error{coersion_impossible}!*Type {
+        const common_type: *Type = get_common_coersion_upper_bound_type(sema, node1_ptr.*.type.?, node2_ptr.*.type.?) orelse {
             return error.coersion_impossible;
         };
-        checker.coerce(node1_ptr, common_type) catch @panic("Coersion here should be possible");
-        checker.coerce(node2_ptr, common_type) catch @panic("Coersion here should be possible");
+        sema.coerce(node1_ptr, common_type) catch @panic("Coersion here should be possible");
+        sema.coerce(node2_ptr, common_type) catch @panic("Coersion here should be possible");
         return common_type;
     }
 
-    fn get_common_coersion_upper_bound_type(checker: *TypeChecker, type1: *Type, type2: *Type) ?*Type {
+    fn get_common_coersion_upper_bound_type(sema: *Sema, type1: *Type, type2: *Type) ?*Type {
         if (type1 == type2) return type1;
 
         if (type1.* == .never) return type2;
@@ -1114,7 +1114,7 @@ pub const TypeChecker = struct {
             if (type2.* == .function_pointer) maybe_fn_pointer = type2;
             const fn_pointer: *Type = maybe_fn_pointer orelse break :check_function_pointer_coercion;
 
-            const def = checker.get_fn(function.function);
+            const def = sema.get_fn(function.function);
             const ptr = fn_pointer.function_pointer;
             if (ptr.return_type != def.return_type) return null;
             const same_param_types: bool = std.mem.eql(*Type, def.parameter_types, ptr.parameter_types);
@@ -1129,7 +1129,7 @@ pub const TypeChecker = struct {
         return null;
     }
 
-    fn is_implicit_cast_possible(checker: *TypeChecker, options: struct { to: *Type, from: *Type }) bool {
+    fn is_implicit_cast_possible(sema: *Sema, options: struct { to: *Type, from: *Type }) bool {
         const to = options.to;
         const from = options.from;
 
@@ -1140,7 +1140,7 @@ pub const TypeChecker = struct {
 
         // Functions can coerce into function pointers.
         if (from.* == .function and to.* == .function_pointer) {
-            const def = checker.get_fn(from.function);
+            const def = sema.get_fn(from.function);
             const ptr = to.function_pointer;
             if (ptr.return_type != def.return_type) return false;
             return std.mem.eql(*Type, def.parameter_types, ptr.parameter_types);
@@ -1152,33 +1152,33 @@ pub const TypeChecker = struct {
     }
 
     fn check_implicit_typecast(
-        checker: *TypeChecker,
+        sema: *Sema,
         destination_type: *Type,
         source: *Ast.Node,
     ) InnerError!void {
-        if (checker.is_implicit_cast_possible(.{ .from = source.type.?, .to = destination_type })) {
+        if (sema.is_implicit_cast_possible(.{ .from = source.type.?, .to = destination_type })) {
             return;
         }
 
-        checker.reporter.err(checker.loc_of(source), "Type mismatch, expected '{f}', got '{f}'.", .{
-            checker.fmt_type(destination_type),
-            checker.fmt_type(source.type),
+        sema.reporter.err(sema.loc_of(source), "Type mismatch, expected '{f}', got '{f}'.", .{
+            sema.fmt_type(destination_type),
+            sema.fmt_type(source.type),
         });
         return InnerError.already_reported;
     }
 
     fn analyze_binary_op(
-        checker: *TypeChecker,
+        sema: *Sema,
         node: *Ast.Node,
     ) InnerError!void {
         const binary_op: *Ast.BinaryOp = &node.data.binary_op;
 
-        try checker.analyze(binary_op.lhs);
-        try checker.analyze(binary_op.rhs);
+        try sema.analyze(binary_op.lhs);
+        try sema.analyze(binary_op.rhs);
 
         if (binary_op.lhs.type.?.* == .never or binary_op.rhs.type.?.* == .never) {
             annotate(node, .{
-                .type = checker.type_id(.never),
+                .type = sema.type_id(.never),
                 .value_kind = .non_lvalue,
                 .comptime_value = null,
             });
@@ -1189,7 +1189,7 @@ pub const TypeChecker = struct {
             .add => {
                 switch (binary_op.lhs.type.?.*) {
                     .i64 => switch (binary_op.rhs.type.?.*) {
-                        .i64 => break :get_result_type checker.type_id(.i64),
+                        .i64 => break :get_result_type sema.type_id(.i64),
                         .pointer => break :get_result_type binary_op.rhs.type.?,
                         else => {}, // Handle the error below
                     },
@@ -1197,10 +1197,10 @@ pub const TypeChecker = struct {
                     .pointer => switch (binary_op.rhs.type.?.*) {
                         .i64 => break :get_result_type binary_op.lhs.type.?,
                         .pointer => {
-                            checker.reporter.err(
-                                checker.loc_of(node),
+                            sema.reporter.err(
+                                sema.loc_of(node),
                                 "You are trying to add two pointers (of types '{f}' and '{f}'). Adding pointers together is not allowed (what should even be the result type?).",
-                                .{ checker.fmt_type(binary_op.lhs), checker.fmt_type(binary_op.rhs) },
+                                .{ sema.fmt_type(binary_op.lhs), sema.fmt_type(binary_op.rhs) },
                             );
                             return InnerError.already_reported;
                         },
@@ -1210,10 +1210,10 @@ pub const TypeChecker = struct {
                     else => {}, // Handle the error below
                 }
 
-                checker.reporter.err(
-                    checker.loc_of(node),
+                sema.reporter.err(
+                    sema.loc_of(node),
                     "Trying to add types '{f}' and '{f}', which is not allowed.",
-                    .{ checker.fmt_type(binary_op.lhs), checker.fmt_type(binary_op.rhs) },
+                    .{ sema.fmt_type(binary_op.lhs), sema.fmt_type(binary_op.rhs) },
                 );
                 return InnerError.already_reported;
             },
@@ -1221,7 +1221,7 @@ pub const TypeChecker = struct {
             .sub => {
                 switch (binary_op.lhs.type.?.*) {
                     .i64 => switch (binary_op.rhs.type.?.*) {
-                        .i64 => break :get_result_type checker.type_id(.i64),
+                        .i64 => break :get_result_type sema.type_id(.i64),
                         .pointer => break :get_result_type binary_op.rhs.type.?,
                         else => {}, // Handle the error below
                     },
@@ -1229,12 +1229,12 @@ pub const TypeChecker = struct {
                     .pointer => switch (binary_op.rhs.type.?.*) {
                         .i64 => break :get_result_type binary_op.lhs.type.?,
                         .pointer => {
-                            const coerced_type = checker.coerce_to_common_upper_bound_type(&binary_op.lhs, &binary_op.rhs) catch |err| {
+                            const coerced_type = sema.coerce_to_common_upper_bound_type(&binary_op.lhs, &binary_op.rhs) catch |err| {
                                 comptime assert(@TypeOf(err) == error{coersion_impossible});
-                                checker.reporter.err(
-                                    checker.loc_of(node),
+                                sema.reporter.err(
+                                    sema.loc_of(node),
                                     "Subtraction of non-compatible pointers - '{f}' and '{f}'.",
-                                    .{ checker.fmt_type(binary_op.lhs), checker.fmt_type(binary_op.rhs) },
+                                    .{ sema.fmt_type(binary_op.lhs), sema.fmt_type(binary_op.rhs) },
                                 );
                                 return InnerError.already_reported;
                             };
@@ -1246,10 +1246,10 @@ pub const TypeChecker = struct {
                     else => {}, // Handle the error below
                 }
 
-                checker.reporter.err(
-                    checker.loc_of(node),
+                sema.reporter.err(
+                    sema.loc_of(node),
                     "Trying to subtract types '{f}' and '{f}', which is not allowed.",
-                    .{ checker.fmt_type(binary_op.lhs), checker.fmt_type(binary_op.rhs) },
+                    .{ sema.fmt_type(binary_op.lhs), sema.fmt_type(binary_op.rhs) },
                 );
                 return InnerError.already_reported;
             },
@@ -1261,8 +1261,8 @@ pub const TypeChecker = struct {
             .bit_or,
             .bit_xor,
             => {
-                _ = try checker.expect_type_tag(binary_op.lhs, &.{.i64});
-                _ = try checker.expect_type_tag(binary_op.rhs, &.{.i64});
+                _ = try sema.expect_type_tag(binary_op.lhs, &.{.i64});
+                _ = try sema.expect_type_tag(binary_op.rhs, &.{.i64});
                 break :get_result_type binary_op.lhs.type.?;
             },
 
@@ -1271,22 +1271,22 @@ pub const TypeChecker = struct {
             => {
                 // Here we just check wheter the types have a common supertype, checking whether the
                 // comparison is possible will be done later in IR generation.
-                _ = coerce_to_common_upper_bound_type(checker, &binary_op.lhs, &binary_op.rhs) catch {
-                    checker.reporter.err(checker.loc_of(node), "Cannot compare types '{f}' and '{f}'.", .{
-                        checker.fmt_type(binary_op.lhs.type),
-                        checker.fmt_type(binary_op.rhs.type),
+                _ = coerce_to_common_upper_bound_type(sema, &binary_op.lhs, &binary_op.rhs) catch {
+                    sema.reporter.err(sema.loc_of(node), "Cannot compare types '{f}' and '{f}'.", .{
+                        sema.fmt_type(binary_op.lhs.type),
+                        sema.fmt_type(binary_op.rhs.type),
                     });
                     return InnerError.already_reported;
                 };
-                break :get_result_type checker.type_id(.bool);
+                break :get_result_type sema.type_id(.bool);
             },
 
             .logic_and,
             .logic_or,
             => {
-                _ = try checker.expect_type_tag(binary_op.lhs, &.{.bool});
-                _ = try checker.expect_type_tag(binary_op.rhs, &.{.bool});
-                break :get_result_type checker.type_id(.bool);
+                _ = try sema.expect_type_tag(binary_op.lhs, &.{.bool});
+                _ = try sema.expect_type_tag(binary_op.rhs, &.{.bool});
+                break :get_result_type sema.type_id(.bool);
             },
 
             .cmp_lt,
@@ -1294,14 +1294,14 @@ pub const TypeChecker = struct {
             .cmp_lteq,
             .cmp_gteq,
             => {
-                _ = try checker.expect_type_tag(binary_op.lhs, &.{.i64});
-                _ = try checker.expect_type_tag(binary_op.rhs, &.{.i64});
-                break :get_result_type checker.type_id(.bool);
+                _ = try sema.expect_type_tag(binary_op.lhs, &.{.i64});
+                _ = try sema.expect_type_tag(binary_op.rhs, &.{.i64});
+                break :get_result_type sema.type_id(.bool);
             },
 
             .array_access,
             => {
-                return checker.todo(checker.loc_of(node), "Analyze binary expression of kind '{t}'", .{binary_op.kind});
+                return sema.todo(sema.loc_of(node), "Analyze binary expression of kind '{t}'", .{binary_op.kind});
             },
         };
 
@@ -1312,8 +1312,8 @@ pub const TypeChecker = struct {
 
             if (rhs_value.as_integer()) |rhs| if (rhs == 0) {
                 switch (binary_op.kind) {
-                    .div => checker.reporter.warn(checker.loc_of(node), "You are dividing by zero here, this will crash at runtime ;)", .{}),
-                    .mod => checker.reporter.warn(checker.loc_of(node), "You are \"modul-ing\" by zero here, this will crash at runtime ;)", .{}),
+                    .div => sema.reporter.warn(sema.loc_of(node), "You are dividing by zero here, this will crash at runtime ;)", .{}),
+                    .mod => sema.reporter.warn(sema.loc_of(node), "You are \"modul-ing\" by zero here, this will crash at runtime ;)", .{}),
                     else => {},
                 }
             };
@@ -1399,12 +1399,12 @@ pub const TypeChecker = struct {
         });
     }
 
-    pub fn loc_of(checker: *TypeChecker, piece_of_ast: anytype) Reporter.Where {
-        return Reporter.Where{ .location = checker.ast.loc_of(piece_of_ast) };
+    pub fn loc_of(sema: *Sema, piece_of_ast: anytype) Reporter.Where {
+        return Reporter.Where{ .location = sema.ast.loc_of(piece_of_ast) };
     }
 
     fn expect_type_tag(
-        checker: *TypeChecker,
+        sema: *Sema,
         node: *Ast.Node,
         comptime expected_tags: []const Type.Tag,
     ) InnerError!UnionSubsetOf(Type, expected_tags) {
@@ -1420,11 +1420,11 @@ pub const TypeChecker = struct {
             }
         }
 
-        checker.reporter.err(
-            checker.loc_of(node),
+        sema.reporter.err(
+            sema.loc_of(node),
             "This expression has unexpected type '{f}', expected {f}.",
             .{
-                checker.fmt_type(actual_type),
+                sema.fmt_type(actual_type),
                 // Yummers (custom format struct to to print the expected tags)
                 (struct {
                     pub fn format(_: @This(), w: *std.Io.Writer) std.Io.Writer.Error!void {
@@ -1443,19 +1443,19 @@ pub const TypeChecker = struct {
         return InnerError.already_reported; // Yup, "an error" has been reported xd
     }
 
-    pub fn fmt_type(checker: *TypeChecker, type_or_ast_node: anytype) FmtType {
+    pub fn fmt_type(sema: *Sema, type_or_ast_node: anytype) FmtType {
         const T = @TypeOf(type_or_ast_node);
         return switch (comptime T) {
-            **Ast.Node => checker.fmt_type(type_or_ast_node.*.type),
-            inline Ast.Node, *Ast.Node => checker.fmt_type(type_or_ast_node.type),
-            Type => FmtType{ .checker = checker, .typ = &type_or_ast_node },
-            ?*Type, *Type => FmtType{ .checker = checker, .typ = type_or_ast_node },
+            **Ast.Node => sema.fmt_type(type_or_ast_node.*.type),
+            inline Ast.Node, *Ast.Node => sema.fmt_type(type_or_ast_node.type),
+            Type => FmtType{ .sema = sema, .typ = &type_or_ast_node },
+            ?*Type, *Type => FmtType{ .sema = sema, .typ = type_or_ast_node },
             else => @compileError("Unexpected type '" ++ @typeName(T) ++ "'"),
         };
     }
 
     pub const FmtType = struct {
-        checker: *TypeChecker,
+        sema: *Sema,
         typ: ?*Type,
         pub fn format(self: FmtType, w: *std.Io.Writer) std.Io.Writer.Error!void {
             const typ: *Type = self.typ orelse {
@@ -1472,15 +1472,15 @@ pub const TypeChecker = struct {
                 .never,
                 => try w.print("{t}", .{typ.*}),
                 .pointer => |pointer| {
-                    try w.print("^{f}", .{self.checker.fmt_type(pointer.child)});
+                    try w.print("^{f}", .{self.sema.fmt_type(pointer.child)});
                 },
                 .function_pointer => |function_ptr| {
                     try w.print("fn(", .{});
                     for (function_ptr.parameter_types, 0..) |parameter_type, idx| {
                         if (idx != 0) try w.print(", ", .{});
-                        try w.print("{f}", .{self.checker.fmt_type(parameter_type)});
+                        try w.print("{f}", .{self.sema.fmt_type(parameter_type)});
                     }
-                    try w.print(") {f}", .{self.checker.fmt_type(function_ptr.return_type)});
+                    try w.print(") {f}", .{self.sema.fmt_type(function_ptr.return_type)});
                 },
                 .function => |fn_id| {
                     // We print function types in this format:
@@ -1489,9 +1489,9 @@ pub const TypeChecker = struct {
                     //      fn @main (i64, bool) void
                     try w.print("fn", .{});
 
-                    const fn_def = self.checker.get_fn(fn_id);
+                    const fn_def = self.sema.get_fn(fn_id);
                     if (fn_def.name) |fn_name_symbol| {
-                        const fn_name: []const u8 = self.checker.get_symbol_text(fn_name_symbol);
+                        const fn_name: []const u8 = self.sema.get_symbol_text(fn_name_symbol);
                         try w.print(" @{s}", .{fn_name});
                     } else {
                         try w.print(" @anon{d}", .{fn_def.id.index});
@@ -1500,23 +1500,23 @@ pub const TypeChecker = struct {
                     try w.print("(", .{});
                     for (fn_def.parameter_types, 0..) |parameter_type, idx| {
                         if (idx != 0) try w.print(", ", .{});
-                        try w.print("{f}", .{self.checker.fmt_type(parameter_type)});
+                        try w.print("{f}", .{self.sema.fmt_type(parameter_type)});
                     }
-                    try w.print(") {f}", .{self.checker.fmt_type(fn_def.return_type)});
+                    try w.print(") {f}", .{self.sema.fmt_type(fn_def.return_type)});
                 },
                 .slice => |slice| {
-                    try w.print("[]{f}", .{self.checker.fmt_type(slice.child)});
+                    try w.print("[]{f}", .{self.sema.fmt_type(slice.child)});
                 },
                 .@"struct" => |@"struct"| {
                     if (@"struct".name) |name| {
-                        try w.print("struct {s}", .{self.checker.get_symbol_text(name)});
+                        try w.print("struct {s}", .{self.sema.get_symbol_text(name)});
                     } else {
                         try w.print("struct {{ ", .{});
                         for (@"struct".members, 0..) |member, idx| {
                             if (idx != 0) try w.print(" ", .{});
                             try w.print("{s}: {f};", .{
-                                self.checker.symbol_manager.text(member.name),
-                                self.checker.fmt_type(member.type),
+                                self.sema.symbol_manager.text(member.name),
+                                self.sema.fmt_type(member.type),
                             });
                         }
                         try w.print(" }}", .{});
@@ -1526,12 +1526,12 @@ pub const TypeChecker = struct {
         }
     };
 
-    fn type_id(checker: *TypeChecker, typ: Type) *Type {
+    fn type_id(sema: *Sema, typ: Type) *Type {
         switch (typ) {
             .@"struct",
             => {
                 // All structs are of a unique type
-                const typ_ptr: *Type = checker.arena.create(Type) catch |oom| oom_panic(oom);
+                const typ_ptr: *Type = sema.arena.create(Type) catch |oom| oom_panic(oom);
                 typ_ptr.* = typ;
                 return typ_ptr;
             },
@@ -1547,9 +1547,9 @@ pub const TypeChecker = struct {
             .function,
             .function_pointer,
             => {
-                const gop = checker.types_lookup.getOrPut(checker.arena, @constCast(&typ)) catch |oom| oom_panic(oom);
+                const gop = sema.types_lookup.getOrPut(sema.arena, @constCast(&typ)) catch |oom| oom_panic(oom);
                 if (!gop.found_existing) {
-                    const typ_ptr: *Type = checker.arena.create(Type) catch |oom| oom_panic(oom);
+                    const typ_ptr: *Type = sema.arena.create(Type) catch |oom| oom_panic(oom);
                     typ_ptr.* = typ;
                     gop.key_ptr.* = typ_ptr;
                 }
@@ -1558,28 +1558,28 @@ pub const TypeChecker = struct {
         }
     }
 
-    fn analyze_integer_literal(checker: *TypeChecker, node: *Ast.Node) InnerError!void {
+    fn analyze_integer_literal(sema: *Sema, node: *Ast.Node) InnerError!void {
         assert(node.data.tag() == .integer_literal);
 
-        const text: []const u8 = checker.ast.text_at(node);
+        const text: []const u8 = sema.ast.text_at(node);
 
         const value = std.fmt.parseInt(ComptimeValue.Integer, text, 10) catch |err| switch (err) {
             error.InvalidCharacter => std.debug.panic("The string '{s}' should not be an invalid integer literal.", .{text}),
             error.Overflow => {
-                checker.reporter.err(checker.loc_of(node), "The value {s} is too big. Maximum for an integer literal is {d}.", .{ text, std.math.maxInt(ComptimeValue.Integer) });
+                sema.reporter.err(sema.loc_of(node), "The value {s} is too big. Maximum for an integer literal is {d}.", .{ text, std.math.maxInt(ComptimeValue.Integer) });
                 return InnerError.already_reported;
             },
         };
 
         annotate(node, .{
-            .type = checker.type_id(.i64),
+            .type = sema.type_id(.i64),
             .value_kind = .non_lvalue,
             .comptime_value = .{ .integer = value },
         });
     }
 
-    fn todo(checker: *TypeChecker, where: Reporter.Where, comptime fmt: []const u8, args: anytype) InnerError {
-        checker.reporter.err(where, fmt, args);
+    fn todo(sema: *Sema, where: Reporter.Where, comptime fmt: []const u8, args: anytype) InnerError {
+        sema.reporter.err(where, fmt, args);
         return InnerError.TODO;
     }
 
@@ -1604,8 +1604,8 @@ pub const TypeChecker = struct {
 
     // For semantic analysis of this Zig code
     comptime {
-        for (@typeInfo(TypeChecker).@"struct".decls) |decl| {
-            _ = &@field(TypeChecker, decl.name);
+        for (@typeInfo(Sema).@"struct".decls) |decl| {
+            _ = &@field(Sema, decl.name);
         }
     }
 };
@@ -1675,7 +1675,7 @@ test "sema snapshot tests" {
             var lexical_context = LexicalContext.init(gpa);
             defer lexical_context.deinit_assert_empty();
 
-            var type_checker = TypeChecker{
+            var sema = Sema{
                 .arena = arena.allocator(),
                 .ast = ast,
                 .symbol_manager = &interning_manager,
@@ -1683,8 +1683,8 @@ test "sema snapshot tests" {
                 .reporter = &reporter,
             };
 
-            if (type_checker.type_check()) {
-                try frontend.print_ast(gpa, .{ .mode = .no_color, .writer = out }, ast, &type_checker);
+            if (sema.type_check()) {
+                try frontend.print_ast(gpa, .{ .mode = .no_color, .writer = out }, ast, &sema);
             } else |err| {
                 try err_out.print("\n\nEncountered error: {t}.", .{err});
             }

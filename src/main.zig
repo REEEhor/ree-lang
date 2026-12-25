@@ -3,7 +3,7 @@ const std = @import("std");
 const gen = @import("gen");
 
 const frontend = gen.frontend;
-const sema = gen.sema;
+const sema_module = gen.sema;
 //const irgen = gen.irgen;
 //const codegen_module = gen.codegen;
 
@@ -85,14 +85,14 @@ pub fn main(init: std.process.Init) !void {
 
     try frontend.print_ast(gpa, stderr_terminal, ast, null);
 
-    var interning_manager = sema.SymbolManager{
+    var interning_manager = sema_module.SymbolManager{
         .gpa = static_arena.allocator(),
     };
 
-    var lexical_context = sema.LexicalContext.init(static_arena.allocator());
+    var lexical_context = sema_module.LexicalContext.init(static_arena.allocator());
     defer lexical_context.deinit_assert_empty();
 
-    var type_checker = sema.TypeChecker{
+    var sema = sema_module.Sema{
         .arena = static_arena.allocator(),
         .ast = ast,
         .symbol_manager = &interning_manager,
@@ -102,11 +102,11 @@ pub fn main(init: std.process.Init) !void {
 
     try stderr_terminal.writer.print("\n\n\nType checking:\n\n", .{});
 
-    try type_checker.type_check();
+    try sema.type_check();
 
     try stderr_terminal.writer.flush();
 
-    try frontend.print_ast(gpa, stderr_terminal, ast, &type_checker);
+    try frontend.print_ast(gpa, stderr_terminal, ast, &sema);
 
     // var symbols_manager = irgen.SymbolManager{
     //     .gpa = static_arena.allocator(),

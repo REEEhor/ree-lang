@@ -738,7 +738,7 @@ pub const Ast = struct {
 };
 
 const AstPrinter = struct {
-    checker: ?*sema_module.TypeChecker,
+    sema: ?*sema_module.Sema,
     ast: Ast,
     out: FmtTerminal,
     gpa: std.mem.Allocator,
@@ -749,10 +749,10 @@ pub fn print_ast(
     gpa: std.mem.Allocator,
     terminal: std.Io.Terminal,
     ast: Ast,
-    type_checker: ?*sema_module.TypeChecker,
+    sema: ?*sema_module.Sema,
 ) !void {
     var printer = AstPrinter{
-        .checker = type_checker,
+        .sema = sema,
         .ast = ast,
         .out = FmtTerminal.from_std_terminal(terminal),
         .gpa = gpa,
@@ -772,10 +772,10 @@ fn print_symbol_data(
     symbol_data: *sema_module.SymbolData,
 ) !void {
     const out = printer.out;
-    const type_checker = printer.checker orelse return;
+    const sema = printer.sema orelse return;
 
     try out.print("{DIM}{BLUE}[{RESET}", .{});
-    try out.print("{BOLD}{BLUE}{f}{RESET}", .{type_checker.fmt_type(symbol_data.type)});
+    try out.print("{BOLD}{BLUE}{f}{RESET}", .{sema.fmt_type(symbol_data.type)});
 
     if (symbol_data.comptime_value) |comptime_value| {
         try out.print("{DIM}{BLUE}|{RESET}", .{});
@@ -814,9 +814,9 @@ fn print_node(printer: *AstPrinter, node: *Ast.Node) !void {
     // Print the location and the tag
     try print_location(printer, ast.loc_of(node));
 
-    if (printer.checker) |type_checker| if (node.type) |typ| {
+    if (printer.sema) |sema| if (node.type) |typ| {
         try out.print("{DIM}{BLUE}[{RESET}", .{});
-        try out.print("{BOLD}{BLUE}{f}{RESET}", .{type_checker.fmt_type(typ)});
+        try out.print("{BOLD}{BLUE}{f}{RESET}", .{sema.fmt_type(typ)});
         if (node.comptime_value) |comptime_value| {
             try out.print("{DIM}{BLUE}|{RESET}", .{});
             try out.print("{BOLD}{BLUE}", .{});
@@ -1151,16 +1151,16 @@ fn print_node(printer: *AstPrinter, node: *Ast.Node) !void {
 fn print_comptime_value(printer: *AstPrinter, comptime_value: sema_module.ComptimeValue) !void {
     switch (comptime_value) {
         .function => |fn_id| {
-            const checker = printer.checker.?;
-            const fn_def = checker.get_fn(fn_id);
+            const sema = printer.sema.?;
+            const fn_def = sema.get_fn(fn_id);
             if (fn_def.name) |name| {
-                try printer.out.print("fn @{s}", .{checker.get_symbol_text(name)});
+                try printer.out.print("fn @{s}", .{sema.get_symbol_text(name)});
             } else {
                 try printer.out.print("fn @anon{d}", .{fn_def.id.index});
             }
         },
         .integer => |value| try printer.out.print("{d}", .{value}),
-        .type => |typ| try printer.out.print("{f}", .{printer.checker.?.fmt_type(typ)}),
+        .type => |typ| try printer.out.print("{f}", .{printer.sema.?.fmt_type(typ)}),
         .boolean => |value| try printer.out.print("{s}", .{if (value) "true" else "false"}),
         .void => try printer.out.print("{{}}", .{}),
     }
