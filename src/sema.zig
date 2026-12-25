@@ -118,7 +118,7 @@ pub const LexicalContext = struct {
         return .{ .scope_index = context.scope_stack.items.len - 1, .context = context };
     }
 
-    pub fn find_symbol(context: *LexicalContext, symbol: Symbol) ?SymbolData {
+    pub fn find_symbol(context: *LexicalContext, symbol: Symbol) ?*SymbolData {
         if (context.scope_stack.items.len == 0) return null;
         var scope_index: u64 = context.scope_stack.items.len - 1;
         while (true) {
@@ -132,13 +132,19 @@ pub const LexicalContext = struct {
 
     pub fn register_symbol(context: *LexicalContext, symbol: Symbol, data: SymbolData) !RegisterSymbolResult {
         assert(context.scope_stack.items.len != 0);
+
+        const boxed_data: *SymbolData = try context.gpa.create(SymbolData);
+        errdefer context.gpa.destroy(boxed_data);
+        boxed_data.* = data;
+
         const scope: *Scope = &context.scope_stack.items[context.scope_stack.items.len - 1];
         const gop = try scope.symbols.getOrPut(symbol);
         if (gop.found_existing) {
-            return .{ .duplicate = gop.value_ptr };
+            context.gpa.destroy(boxed_data);
+            return .{ .duplicate = gop.value_ptr.* };
         }
-        gop.value_ptr.* = data;
-        return .ok;
+        gop.value_ptr.* = boxed_data;
+        return .{ .ok = boxed_data };
     }
 
     pub const ScopeGuard = struct {
@@ -157,31 +163,31 @@ pub const LexicalContext = struct {
     };
 
     pub const RegisterSymbolResult = union(enum) {
-        ok,
+        ok: *SymbolData,
         duplicate: *const SymbolData,
     };
 
     pub const Scope = struct {
-        symbols: std.AutoHashMap(Symbol, SymbolData),
+        symbols: std.AutoHashMap(Symbol, *SymbolData),
     };
+};
 
-    pub const SymbolData = struct {
-        type: *Type,
-        /// Guaranteed to be `Ast.Declaration` or `Ast.Parameter`.
-        declaration_node: ?*Ast.Node,
-        comptime_value: ?ComptimeValue,
-        pub fn init(typ: *Type, decl_node: ?*Ast.Node, comptime_value: ?ComptimeValue) SymbolData {
-            if (decl_node) |node| switch (node.data) {
-                .declaration, .parameter => {},
-                else => |invalid| std.debug.panic("Invalid decl node: '{t}'", .{invalid}),
-            };
-            return SymbolData{
-                .type = typ,
-                .declaration_node = decl_node,
-                .comptime_value = comptime_value,
-            };
-        }
-    };
+pub const SymbolData = struct {
+    type: *Type,
+    /// Guaranteed to be `Ast.Declaration` or `Ast.Parameter`.
+    declaration_node: ?*Ast.Node,
+    comptime_value: ?ComptimeValue,
+    pub fn init(typ: *Type, decl_node: ?*Ast.Node, comptime_value: ?ComptimeValue) SymbolData {
+        if (decl_node) |node| switch (node.data) {
+            .declaration, .parameter => {},
+            else => |invalid| std.debug.panic("Invalid decl node: '{t}'", .{invalid}),
+        };
+        return SymbolData{
+            .type = typ,
+            .declaration_node = decl_node,
+            .comptime_value = comptime_value,
+        };
+    }
 };
 
 pub const ComptimeValue = union(enum) {
@@ -517,7 +523,7 @@ pub const TypeChecker = struct {
         };
         for (builtin_values) |builtin_type| {
             const identifier, const value = builtin_type;
-            const data: LexicalContext.SymbolData = switch (value) {
+            const data: SymbolData = switch (value) {
                 .type => .init(checker.type_id(.type), null, value),
                 .boolean => .init(checker.type_id(.bool), null, value),
                 .integer, .function, .void => unreachable,
@@ -748,6 +754,7 @@ pub const TypeChecker = struct {
             checker.reporter.err(checker.loc_of(node), "Unknown identifer '{s}' :(", .{checker.ast.text_at(node)});
             return InnerError.already_reported;
         };
+        node.data.identifier.symbol_data = symbol_data;
         annotate(node, .{
             .type = symbol_data.type,
             .value_kind = .lvalue,
@@ -789,13 +796,13 @@ pub const TypeChecker = struct {
         var scope_guard = checker.lexical_context.begin_scope() catch |oom| oom_panic(oom);
         defer scope_guard.end_scope();
 
-        const header = function_literal.header.data.function_header;
+        const header: *Ast.FunctionHeader = function_literal.header.data.function_header;
 
         const parameter_types = checker.arena.alloc(*Type, header.params.len) catch |oom| oom_panic(oom);
 
         // Register parameter identifiers into the lexical scope
         for (header.params, parameter_types) |*parameter_node, *result_parameter_type| {
-            const parameter = parameter_node.data.parameter;
+            const parameter: *Ast.Parameter = &parameter_node.data.parameter;
 
             try checker.analyze(parameter.type);
             _ = try checker.expect_type_tag(parameter.type, &.{.type});
@@ -808,10 +815,12 @@ pub const TypeChecker = struct {
             };
             const identifier: Symbol = checker.get_symbol(identifier_token);
 
-            const data: LexicalContext.SymbolData = .init(parameters_type, parameter_node, null);
+            const data: SymbolData = .init(parameters_type, parameter_node, null);
             const register_result = checker.lexical_context.register_symbol(identifier, data) catch |oom| oom_panic(oom);
             switch (register_result) {
-                .ok => {},
+                .ok => |registered_symbol_data| {
+                    parameter.symbol_data = registered_symbol_data;
+                },
                 .duplicate => |duplicate| {
                     const identifier_text = checker.get_symbol_text(identifier);
                     if (duplicate.declaration_node) |decl_node| {
@@ -954,7 +963,9 @@ pub const TypeChecker = struct {
         ) catch |oom| oom_panic(oom);
 
         switch (register_result) {
-            .ok => {},
+            .ok => |registered_symbol_data| {
+                declaration.symbol_data = registered_symbol_data;
+            },
             .duplicate => |duplicate| {
                 const identifier_text = checker.get_symbol_text(identifier);
                 if (duplicate.declaration_node) |previous_declaration| {

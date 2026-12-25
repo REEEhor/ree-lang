@@ -527,7 +527,7 @@ pub const Ast = struct {
         string_literal,
         function_literal: *FunctionLiteral,
         struct_literal: StructLiteral,
-        identifier,
+        identifier: Identifier,
         binary_op: BinaryOp,
         unary_op: UnaryOp,
         function_call: FunctionCall,
@@ -645,6 +645,7 @@ pub const Ast = struct {
     pub const Parameter = struct {
         identifier: ?TokenId,
         type: *Node,
+        symbol_data: ?*sema_module.SymbolData = null,
     };
 
     pub const AssignArithOp = struct {
@@ -660,11 +661,19 @@ pub const Ast = struct {
         src: *Node,
     };
 
+    pub const Identifier = struct {
+        /// Gets filled during the semantic analysis
+        symbol_data: ?*sema_module.SymbolData = null,
+    };
+
     pub const Declaration = struct {
         identifier: TokenId,
         kind: Kind,
         inital_value: ?*Node,
         explicit_type: ?*Node,
+
+        /// Gets filled during the semantic analysis
+        symbol_data: ?*sema_module.SymbolData = null,
 
         pub fn val_or_var_token(decl: Declaration) TokenId {
             return TokenId{ .index = decl.identifier.index - 1 };
@@ -756,6 +765,45 @@ pub fn print_ast(
         std.debug.assert(printer.prefix.items.len == 0);
     }
     try terminal.writer.flush();
+}
+
+fn print_symbol_data(
+    printer: *AstPrinter,
+    symbol_data: *sema_module.SymbolData,
+) !void {
+    const out = printer.out;
+    const type_checker = printer.checker orelse return;
+
+    try out.print("{DIM}{BLUE}[{RESET}", .{});
+    try out.print("{BOLD}{BLUE}{f}{RESET}", .{type_checker.fmt_type(symbol_data.type)});
+
+    if (symbol_data.comptime_value) |comptime_value| {
+        try out.print("{DIM}{BLUE}|{RESET}", .{});
+        try out.print("{BOLD}{BLUE}", .{});
+        try print_comptime_value(printer, comptime_value);
+        try out.print("{RESET}", .{});
+    }
+
+    if (symbol_data.declaration_node) |declaration_node| {
+        try out.print("{DIM}{BLUE}|{RESET}", .{});
+        try out.print("{BOLD}{BLUE}", .{});
+        switch (declaration_node.data) {
+            .declaration => |declaration| switch (declaration.kind) {
+                .@"var" => try out.print("var", .{}),
+                .val => try out.print("val", .{}),
+            },
+            .parameter => try out.print("param", .{}),
+            else => unreachable,
+        }
+        try out.print("{RESET}", .{});
+    } else {
+        try out.print("{DIM}{BLUE}|{RESET}", .{});
+        try out.print("{BOLD}{BLUE}", .{});
+        try out.print("builtin", .{});
+        try out.print("{RESET}", .{});
+    }
+
+    try out.print("{DIM}{BLUE}]{RESET}", .{});
 }
 
 fn print_node(printer: *AstPrinter, node: *Ast.Node) !void {
@@ -888,7 +936,14 @@ fn print_node(printer: *AstPrinter, node: *Ast.Node) !void {
         // '"hello :)"'
         .string_literal => try out.print(" '{GREEN}{s}{RESET}'\n", .{ast.text_at(node)}),
         // 'someVariable'
-        .identifier => try out.print(" '{GREEN}{s}{RESET}'\n", .{ast.text_at(node)}),
+        .identifier => |identifier| {
+            try out.print(" '{GREEN}{s}{RESET}'", .{ast.text_at(node)});
+            if (identifier.symbol_data) |symbol_data| {
+                try out.print(" ", .{});
+                try print_symbol_data(printer, symbol_data);
+            }
+            try out.print("\n", .{});
+        },
 
         .function_call => |info| {
             const args: []Ast.Node = info.args;
@@ -944,7 +999,14 @@ fn print_node(printer: *AstPrinter, node: *Ast.Node) !void {
         },
         .declaration => |info| {
             try out.print("({BOLD}{%}{t}{RESET})", .{ main_color, info.kind });
-            try out.print(" of '{GREEN}{s}{RESET}'\n", .{ast.text_at(info.identifier)});
+            try out.print(" of '{GREEN}{s}{RESET}'", .{ast.text_at(info.identifier)});
+
+            if (info.symbol_data) |symbol_data| {
+                try out.print(" ", .{});
+                try print_symbol_data(printer, symbol_data);
+            }
+
+            try out.print("\n", .{});
 
             {
                 const ch = try start_child(printer, .non_last, "type", .{});
@@ -1071,6 +1133,11 @@ fn print_node(printer: *AstPrinter, node: *Ast.Node) !void {
                 try out.print(" '{GREEN}{s}{RESET}'\n", .{ast.text_at(identifier)});
             } else {
                 try out.print(" (no identifier)\n", .{});
+            }
+
+            if (info.symbol_data) |symbol_data| {
+                try out.print(" ", .{});
+                try print_symbol_data(printer, symbol_data);
             }
 
             const ch = try start_child(printer, .last, "type", .{});
@@ -1742,7 +1809,7 @@ pub const Parser = struct {
             break :parse_atom switch (token.tag) {
                 .integer_literal => Ast.Node.init(token.span(), .integer_literal),
                 .string_literal => Ast.Node.init(token.span(), .string_literal),
-                .identifier => Ast.Node.init(token.span(), .identifier),
+                .identifier => Ast.Node.init(token.span(), .{ .identifier = .{} }),
                 .kw_struct => {
                     self.unget_token();
                     break :parse_atom try self.parse_struct();

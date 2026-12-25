@@ -1,4 +1,4 @@
-[2:1-7:1][void] declaration(val) of 'main'
+[2:1-7:1][void] declaration(val) of 'main' [fn @main() void|fn @main|val]
 ├─type: (not specified)
 └─init: [2:12-7:1][fn @main() void|fn @main] function_literal
         ├─header: [2:12-2:15] function_header 0 params
