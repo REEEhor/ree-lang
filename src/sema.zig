@@ -405,7 +405,7 @@ pub const Sema = struct {
             // === Statements ===
             .declaration => sema.analyze_declaration(node),
             .block => sema.analyze_block(node),
-            // .assignment => TODO
+            .assignment => sema.analyze_assignment(node),
             // .assign_arith_op => TODO,
             // .@"while" => TODO,
 
@@ -424,6 +424,23 @@ pub const Sema = struct {
                 return InnerError.already_reported;
             },
         };
+    }
+
+    fn analyze_assignment(sema: *Sema, node: *Ast.Node) InnerError!void {
+        const assignment: *Ast.Assignment = &node.data.assignment;
+        try sema.analyze(assignment.dest);
+
+        switch (assignment.dest.value_kind) {
+            .lvalue => {}, // Ok, that's what we expect
+            .non_lvalue => {
+                const loc = sema.loc_of(assignment.dest);
+                sema.reporter.err(loc, "Cannot assign into this expression.", .{});
+                return InnerError.already_reported;
+            },
+        }
+
+        try sema.analyze(assignment.src);
+        try sema.coerce(&assignment.src, assignment.dest.type.?);
     }
 
     fn analyze_parenthesis(sema: *Sema, node: *Ast.Node) InnerError!void {
