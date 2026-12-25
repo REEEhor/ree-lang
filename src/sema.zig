@@ -1634,7 +1634,7 @@ pub fn UnionSubsetOf(
 
 pub inline fn oom_panic(_: Oom) noreturn {
     @branchHint(.cold);
-    @panic("RUNTIME ERROR: Ran out of memory :(");
+    @panic("ERROR: The compiler ran out of memory :(");
 }
 
 test "sema snapshot tests" {
