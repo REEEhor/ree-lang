@@ -431,7 +431,9 @@ pub const Sema = struct {
         try sema.analyze(assignment.dest);
 
         switch (assignment.dest.value_kind) {
-            .lvalue => {}, // Ok, that's what we expect
+            .lvalue => {
+                // Ok, that's what we expect
+            },
             .non_lvalue => {
                 const loc = sema.loc_of(assignment.dest);
                 sema.reporter.err(loc, "Cannot assign into this expression.", .{});
