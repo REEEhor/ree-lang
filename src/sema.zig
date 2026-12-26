@@ -2,8 +2,8 @@ const std = @import("std");
 const assert = std.debug.assert;
 const Oom = std.mem.Allocator.Error;
 
-const root_module = @import("root.zig");
-const frontend = root_module.frontend;
+const ree = @import("root.zig");
+const frontend = ree.frontend;
 
 const Ast = frontend.Ast;
 const Reporter = frontend.Reporter;
@@ -177,6 +177,7 @@ pub const SymbolData = struct {
     /// Guaranteed to be `Ast.Declaration` or `Ast.Parameter`.
     declaration_node: ?*Ast.Node,
     comptime_value: ?ComptimeValue,
+    ir_value: ree.irgen.Ir.Value = undefined,
     pub fn init(typ: *Type, decl_node: ?*Ast.Node, comptime_value: ?ComptimeValue) SymbolData {
         if (decl_node) |node| switch (node.data) {
             .declaration, .parameter => {},
@@ -431,7 +432,9 @@ pub const Sema = struct {
         try sema.analyze(assignment.dest);
 
         switch (assignment.dest.value_kind) {
-            .lvalue => {}, // Ok, that's what we expect
+            .lvalue => {
+                // Ok, that's what we expect
+            },
             .non_lvalue => {
                 const loc = sema.loc_of(assignment.dest);
                 sema.reporter.err(loc, "Cannot assign into this expression.", .{});

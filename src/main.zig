@@ -4,7 +4,7 @@ const gen = @import("gen");
 
 const frontend = gen.frontend;
 const sema_module = gen.sema;
-//const irgen = gen.irgen;
+const irgen_module = gen.irgen;
 //const codegen_module = gen.codegen;
 
 const FmtTerminal = gen.FmtTerminal;
@@ -100,13 +100,27 @@ pub fn main(init: std.process.Init) !void {
         .reporter = &reporter,
     };
 
-    try stderr_terminal.writer.print("\n\n\nType checking:\n\n", .{});
+    try stderr_terminal.writer.print("\n\n\nSemantic analysis:\n\n", .{});
 
     try sema.type_check();
 
     try stderr_terminal.writer.flush();
 
     try frontend.print_ast(gpa, stderr_terminal, ast, &sema);
+
+    var ir_gen = irgen_module.IrGen{
+        .arena = static_arena.allocator(),
+        .ir = .{ .functions = .empty },
+        .sema = &sema,
+        .reporter = &reporter,
+        .ast = ast,
+    };
+
+    try stderr_terminal.writer.print("\n\n\nLowering to IR:\n\n", .{});
+
+    try ir_gen.do_lowering();
+    const ir = ir_gen.ir;
+    try irgen_module.print_ir(ir, stderr_terminal);
 
     // var symbols_manager = irgen.SymbolManager{
     //     .gpa = static_arena.allocator(),
