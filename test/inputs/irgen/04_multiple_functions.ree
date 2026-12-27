@@ -1,0 +1,14 @@
+
+val abc = fn() {
+    var a: i64 = 10;
+    var b: i64 = 20;
+    var c: i64 = 30;
+};
+val def = fn() {
+    var d: i64 = 40;
+    var e: i64 = 50;
+    var f: i64 = 60;
+};
+val main = fn() {
+    var x: i64 = 70;
+};

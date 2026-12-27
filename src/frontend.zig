@@ -552,7 +552,7 @@ pub const Ast = struct {
         // === Types ===
         type_slice: TypeSlice,
         type_function_ptr: struct {
-            /// Guaranteed to be `function_header`
+            /// Guaranteed to be `.function_header`
             header: *Node,
         },
         type_struct: Struct,
@@ -617,18 +617,19 @@ pub const Ast = struct {
     };
 
     pub const FunctionHeader = struct {
-        /// These are guaranteed to be `parameter`
+        /// These are guaranteed to be `.parameter`
         params: []Node,
         return_type: ?*Node,
     };
 
     pub const FunctionLiteral = struct {
-        /// Guaranteed to be `function_header`
+        /// Guaranteed to be `.function_header`
         header: *Node,
         body: *Node,
     };
 
     pub const Root = struct {
+        /// Guaranteed to be a slice of `.declaration`
         declarations: []Node,
     };
 

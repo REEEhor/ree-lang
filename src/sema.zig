@@ -313,8 +313,9 @@ pub const FunctionDefinition = struct {
     parameter_types: []*Type,
     return_type: *Type,
     name: ?Symbol,
-    /// Guaranteed to be `Ast.FunctionLiteral`
+    /// Guaranteed to be `.function_literal`
     ast: *Ast.Node,
+    as_ir_function: *ree.irgen.Ir.Function = undefined,
 
     pub fn header(fn_def: FunctionDefinition) FnHeader {
         return .{
@@ -328,9 +329,10 @@ pub const FunctionDefinitionWithId = struct {
     parameter_types: []*Type,
     return_type: *Type,
     name: ?Symbol,
-    /// Guaranteed to be `Ast.FunctionLiteral`
+    /// Guaranteed to be `.function_literal`
     ast: *Ast.Node,
     id: FunctionId,
+    as_ir_function: *ree.irgen.Ir.Function = undefined,
 
     pub fn header(fn_def_with_id: FunctionDefinitionWithId) FnHeader {
         return .{
@@ -376,6 +378,7 @@ pub const Sema = struct {
             .ast = definition.ast,
             .name = definition.name,
             .id = fn_id,
+            .as_ir_function = definition.as_ir_function,
         };
     }
     pub fn register_fn(sema: *Sema, fn_def: FunctionDefinition) FunctionId {
@@ -639,7 +642,9 @@ pub const Sema = struct {
             break :actual_return_type return_value_node.type.?;
         };
 
-        if (!sema.is_implicit_cast_possible(.{ .to = expected_return_type, .from = actual_return_type })) {
+        const coersion = sema.get_coersion(.{ .to = expected_return_type, .from = actual_return_type }) catch |err| {
+            comptime assert(@TypeOf(err) == error{coersion_impossible});
+
             sema.reporter.err(sema.loc_of(node), "Returning '{f}' from a function with return type '{f}'.", .{ sema.fmt_type(actual_return_type), sema.fmt_type(expected_return_type) });
             if (fn_header.return_type) |return_type_decl| {
                 sema.reporter.help(sema.loc_of(return_type_decl), "Return type '{f}' is declared here:", .{sema.fmt_type(expected_return_type)});
@@ -647,7 +652,12 @@ pub const Sema = struct {
                 const span: TokenSpan = .init(fn_header_node.span.end, fn_header_node.span.end.plus(1));
                 sema.reporter.help(sema.loc_of(span), "Return type '{f}' is implitly declared here.", .{sema.fmt_type(expected_return_type)});
             }
+
             return InnerError.already_reported;
+        };
+
+        if (return_statement.return_value) |*return_value_node| {
+            sema.apply_coersion(return_value_node, coersion, expected_return_type);
         }
 
         annotate(node, .{
@@ -882,7 +892,7 @@ pub const Sema = struct {
         });
     }
 
-    pub fn get_symbol_text(sema: *Sema, symbol: Symbol) []const u8 {
+    pub fn get_symbol_text(sema: Sema, symbol: Symbol) []const u8 {
         return sema.symbol_manager.text(symbol);
     }
 
@@ -930,6 +940,7 @@ pub const Sema = struct {
                     },
                     .type => |typ| switch (typ.*) {
                         .@"struct" => |*struct_info| {
+                            //  TODO: the name should be "namespaced"
                             if (struct_info.name == null) struct_info.name = identifier;
                         },
                         else => {},
@@ -945,6 +956,7 @@ pub const Sema = struct {
                         //                                   ^~~~~~~~~~~~~~~~~~~~ function named 'myBar'
                         // ```
                         if (declaration.explicit_type == null) {
+                            //  TODO: the name should be "namespaced"
                             const fn_def: *FunctionDefinition = sema.get_fn_ptr(fn_id);
                             if (fn_def.name == null) fn_def.name = identifier;
                         }
@@ -972,7 +984,15 @@ pub const Sema = struct {
 
         switch (declaration.kind) {
             .val => {
-                // TODO: check whether it is true that `comptime_value != null`
+                if (comptime_value == null) {
+                    sema.reporter.err(
+                        sema.loc_of(node),
+                        "Could not figure out the compile-time-known value for this 'val {s}'.",
+                        .{sema.ast.text_at(declaration.identifier)},
+                    );
+                    sema.reporter.help(.no_location, "'val'ues are required to have a compile-time-known value.", .{});
+                    return InnerError.already_reported;
+                }
             },
             .@"var" => comptime_value = null,
         }
@@ -1045,7 +1065,7 @@ pub const Sema = struct {
 
         //  TODO: We should handle different integer types with implicit casting, if we end-up with multiple integer types
 
-        return null;
+        return error.coersion_impossible;
     }
 
     fn coerce_to_any_of(sema: *Sema, node_ptr: **Ast.Node, possible_types: []const *Type) InnerError!void {
@@ -1463,7 +1483,7 @@ pub const Sema = struct {
         return InnerError.already_reported; // Yup, "an error" has been reported xd
     }
 
-    pub fn fmt_type(sema: *Sema, type_or_ast_node: anytype) FmtType {
+    pub fn fmt_type(sema: *const Sema, type_or_ast_node: anytype) FmtType {
         const T = @TypeOf(type_or_ast_node);
         return switch (comptime T) {
             **Ast.Node => sema.fmt_type(type_or_ast_node.*.type),
@@ -1475,7 +1495,7 @@ pub const Sema = struct {
     }
 
     pub const FmtType = struct {
-        sema: *Sema,
+        sema: *const Sema,
         typ: ?*Type,
         pub fn format(self: FmtType, w: *std.Io.Writer) std.Io.Writer.Error!void {
             const typ: *Type = self.typ orelse {

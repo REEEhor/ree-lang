@@ -35,37 +35,128 @@ pub const IrGen = struct {
     pub const InnerError = error{ already_reported, TODO };
 
     fn do_lowering_inner(irgen: *IrGen) InnerError!void {
-        const root = irgen.ast.root.data.root;
-        assert(root.declarations.len == 1);
-        const main_fn = root.declarations[0].data.declaration.inital_value.?.data.function_literal;
-        const body_statements = main_fn.body.data.block.statements;
+        const root = &irgen.ast.root.data.root;
 
-        irgen.ir.functions.append(irgen.arena, function: {
-            const ptr = irgen.arena.create(Ir.Function) catch |oom| oom_panic(oom);
-            ptr.* = Ir.Function{
-                .basic_blocks = .empty,
-                .slots = .empty,
-                .name = irgen.ast.text_at(root.declarations[0].data.declaration.identifier),
-                .parameters = .empty,
-            };
-            break :function ptr;
-        }) catch |oom| oom_panic(oom);
+        // Forward declare all functions //  TODO: declare other globals and constants as well
+        for (root.declarations) |*declaration_node| {
+            assert(declaration_node.data == .declaration);
+            const declaration = &declaration_node.data.declaration;
+            if (declaration.kind == .@"var") {
+                return irgen.todo(declaration_node, "Lower global VARiables.", .{});
+            }
+            const comptime_value = declaration.symbol_data.?.comptime_value.?;
+            switch (comptime_value) {
+                .function => try irgen.register_function(declaration_node),
+                else => return irgen.todo(declaration_node, "Lower non-function globals.", .{}),
+            }
+        }
 
-        irgen.current_function = irgen.ir.functions.items[0];
+        for (root.declarations) |*declaration_node| {
+            assert(declaration_node.data == .declaration);
+            const declaration = &declaration_node.data.declaration;
+            if (declaration.kind == .@"var") {
+                return irgen.todo(declaration_node, "Lower global VARiables.", .{});
+            }
+            const comptime_value = declaration.symbol_data.?.comptime_value.?;
+            switch (comptime_value) {
+                .function => |function_id| try irgen.lower_function_body(function_id),
+                else => return irgen.todo(declaration_node, "Lower non-function globals.", .{}),
+            }
+        }
+    }
 
-        irgen.current_function.basic_blocks.append(irgen.arena, bb: {
-            const ptr = irgen.arena.create(Ir.BasicBlock) catch |oom| oom_panic(oom);
-            ptr.* = Ir.BasicBlock{
-                .instructions = .empty,
-                .name = irgen.str_concat(&.{ irgen.current_function.name, ".bb0" }),
-            };
-            break :bb ptr;
-        }) catch |oom| oom_panic(oom);
+    fn register_function(irgen: *IrGen, declaration_node: *Ast.Node) InnerError!void {
+        const declaration = declaration_node.data.declaration;
+        if (declaration.kind == .@"var") {
+            return irgen.todo(declaration_node, "Lower declaration of function pointer variables.", .{});
+        }
+        const function_definition = irgen.sema.get_fn(declaration.symbol_data.?.comptime_value.?.function);
+        const function_ast = function_definition.ast.data.function_literal;
+
+        const function_name: []const u8 = function_name: {
+            if (function_definition.name) |name_symbol| {
+                break :function_name irgen.sema.get_symbol_text(name_symbol);
+            }
+            break :function_name irgen.str_fmt("AnonFunction_{d}_TODO_make_anon_function_names_better__generate_them_at_SEMA_step", .{
+                function_definition.id.as_int(),
+            });
+        };
+
+        const parameters: std.ArrayList(Ir.Register) = parameters: {
+            var ir_parameters = std.ArrayList(Ir.Register).empty;
+
+            for (function_ast.header.data.function_header.params) |*parameter_node| {
+                const parameter = parameter_node.data.parameter;
+                const parameter_type = parameter.symbol_data.?.type;
+
+                //  NOTE: put this `switch` into probably another function... maybe
+                switch (parameter_type.*) {
+                    .i64,
+                    .bool,
+                    => irgen.append_to(&ir_parameters, irgen.new_register()),
+
+                    .never,
+                    => {},
+
+                    // These types have singleton values, they are not present in the IR.
+                    .void,
+                    .null,
+                    => {},
+
+                    .type,
+                    .function,
+                    => {
+                        irgen.report_err(
+                            parameter_node,
+                            "Function parameter sadly cannot be of the type '{f}', as it is a compile-time-only type.",
+                            .{irgen.sema.fmt_type(parameter_type)},
+                        );
+                        return InnerError.already_reported;
+                    },
+
+                    .pointer,
+                    .function_pointer,
+                    .slice,
+                    .@"struct",
+                    => return irgen.todo(parameter_node, "Lowering of parameters of type '{f}'.", .{irgen.sema.fmt_type(parameter_type)}),
+                }
+            }
+
+            break :parameters ir_parameters;
+        };
+
+        const function = irgen.box(Ir.Function{
+            .id = function_definition.id,
+            .name = function_name,
+            .slots = .empty,
+            .basic_blocks = .empty,
+            .parameters = parameters,
+        });
+
+        irgen.sema.get_fn_ptr(function.id).as_ir_function = function;
+        irgen.append_to(&irgen.ir.functions, function);
+    }
+
+    fn lower_function_body(irgen: *IrGen, function_id: ree.sema.FunctionId) InnerError!void {
+        const function_definition = irgen.sema.get_fn(function_id);
+        const function_body: *Ast.Node = function_definition.ast.data.function_literal.body;
+
+        irgen.current_function = function_definition.as_ir_function;
+
+        irgen.append_to(&irgen.current_function.basic_blocks, irgen.box(Ir.BasicBlock{
+            .instructions = .empty,
+            .name = irgen.str_concat(&.{ irgen.current_function.name, ".bb0" }),
+        }));
 
         irgen.current_basic_block = irgen.current_function.basic_blocks.items[0];
         irgen.next_instruction_index = 0;
-        for (body_statements) |*statement| {
-            _ = try irgen.lower_statement(statement);
+
+        if (function_body.data != .block) {
+            return irgen.todo(function_body, "Compile functions which have non-block bodies.", .{});
+        }
+
+        for (function_body.data.block.statements) |*statement| {
+            try irgen.lower_statement(statement);
         }
     }
 
@@ -246,6 +337,10 @@ pub const IrGen = struct {
         irgen.reporter.err(irgen.get_where(where), fmt, args);
     }
 
+    fn report_info(irgen: *IrGen, where: anytype, comptime fmt: []const u8, args: anytype) void {
+        irgen.reporter.info(irgen.get_where(where), fmt, args);
+    }
+
     fn report_internal_err(irgen: *IrGen, where: anytype, comptime fmt: []const u8, args: anytype) noreturn {
         irgen.reporter.err(irgen.get_where(where), "INTERNAL COMPILER ERROR: " ++ fmt, args);
         @panic("encountered internal compiler error, sorry! :(");
@@ -262,6 +357,22 @@ pub const IrGen = struct {
         return std.mem.concat(irgen.arena, u8, strings) catch |oom| oom_panic(oom);
     }
 
+    fn str_fmt(irgen: *IrGen, comptime format: []const u8, args: anytype) []u8 {
+        return std.fmt.allocPrint(irgen.arena, format, args) catch |oom| oom_panic(oom);
+    }
+
+    fn append_to(irgen: *IrGen, array_list: anytype, to_append: anytype) void {
+        switch (comptime @typeInfo(@TypeOf(array_list))) {
+            .pointer => {}, // Ok
+            else => |unexpected| @compileError(
+                "Expected *std.ArrayList (note the pointer) got '" ++
+                    @typeName(@TypeOf(array_list)) ++ "' (which is a " ++
+                    @tagName(unexpected) ++ ")",
+            ),
+        }
+        array_list.append(irgen.arena, to_append) catch |oom| oom_panic(oom);
+    }
+
     // fn lower_lvalue(ir_gen: *IrGen, node: *Ast.Node) InnerError!Ir.Value {
     //     //
     // }
@@ -272,6 +383,7 @@ pub const Ir = struct {
 
     pub const Function = struct {
         name: []const u8,
+        id: ree.sema.FunctionId,
         slots: std.ArrayList(*Slot),
         basic_blocks: std.ArrayList(*BasicBlock),
         parameters: std.ArrayList(Register),
@@ -360,7 +472,9 @@ pub fn print_ir(ir: Ir, terminal: std.Io.Terminal) !void {
         if (ir.functions.items.len == 1) "" else "s",
     });
 
-    for (ir.functions.items) |function| {
+    for (ir.functions.items, 0..) |function, function_idx| {
+        if (function_idx != 0) try out.print("\n", .{});
+
         // Print the header
         try out.print("{BOLD}{MAGENTA}fn{RESET} {s}(", .{function.name});
         for (function.parameters.items, 0..) |parameter, idx| {
