@@ -1,4 +1,4 @@
 
-val main = fn() void {
+main :: fn() void {
     // This is a comment :D
 };

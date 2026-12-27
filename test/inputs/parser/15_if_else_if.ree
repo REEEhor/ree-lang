@@ -1,5 +1,5 @@
 
-val main = fn() {
+main :: fn() {
     if (false) {
         x = 10;
     } else if (false) {
@@ -11,7 +11,7 @@ val main = fn() {
         t = 50;
     }
 
-    val a = if (true) 33 else if (maybe) 44 else 55;
+    a :: if (true) 33 else if (maybe) 44 else 55;
 };
 
 

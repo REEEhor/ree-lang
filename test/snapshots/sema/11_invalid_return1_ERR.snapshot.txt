@@ -5,11 +5,11 @@ Returning 'bool' from a function with return type 'i64'.
    |
  3 |     return true;
    |     ^^^^^^^^^^^
-[HELP at <source>:2:16]
+[HELP at <source>:2:13]
 Return type 'i64' is declared here:
    |
- 2 | val foo = fn() i64 {
-   |                ^^^
+ 2 | foo :: fn() i64 {
+   |             ^^^
 
 
 Encountered error: type_check.

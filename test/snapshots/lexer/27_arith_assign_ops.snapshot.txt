@@ -1,43 +1,43 @@
 42 tokens:
- 0 token: kw_val, loc: .{ .start = 1, .end = 3 }
- 1 token: identifier, loc: .{ .start = 5, .end = 8 }
- 2 token:     =, loc: .{ .start = 10, .end = 10 }
- 3 token: kw_fn, loc: .{ .start = 12, .end = 13 }
- 4 token:     (, loc: .{ .start = 14, .end = 14 }
- 5 token:     ), loc: .{ .start = 15, .end = 15 }
- 6 token:     {, loc: .{ .start = 17, .end = 17 }
- 7 token: identifier, loc: .{ .start = 24, .end = 24 }
- 8 token:    +=, loc: .{ .start = 26, .end = 27 }
- 9 token: integer_literal, loc: .{ .start = 29, .end = 30 }
-10 token:     ;, loc: .{ .start = 31, .end = 31 }
-11 token: identifier, loc: .{ .start = 38, .end = 38 }
-12 token:    -=, loc: .{ .start = 40, .end = 41 }
-13 token: integer_literal, loc: .{ .start = 43, .end = 44 }
-14 token:     ;, loc: .{ .start = 45, .end = 45 }
-15 token: identifier, loc: .{ .start = 52, .end = 52 }
-16 token:    *=, loc: .{ .start = 54, .end = 55 }
-17 token: integer_literal, loc: .{ .start = 57, .end = 58 }
-18 token:     ;, loc: .{ .start = 59, .end = 59 }
-19 token: identifier, loc: .{ .start = 66, .end = 66 }
-20 token:    /=, loc: .{ .start = 68, .end = 69 }
-21 token: integer_literal, loc: .{ .start = 71, .end = 72 }
-22 token:     ;, loc: .{ .start = 73, .end = 73 }
-23 token: identifier, loc: .{ .start = 80, .end = 80 }
-24 token:    %=, loc: .{ .start = 82, .end = 83 }
-25 token: integer_literal, loc: .{ .start = 85, .end = 86 }
-26 token:     ;, loc: .{ .start = 87, .end = 87 }
-27 token: identifier, loc: .{ .start = 94, .end = 94 }
-28 token:    |=, loc: .{ .start = 96, .end = 97 }
-29 token: integer_literal, loc: .{ .start = 99, .end = 100 }
-30 token:     ;, loc: .{ .start = 101, .end = 101 }
-31 token: identifier, loc: .{ .start = 108, .end = 108 }
-32 token:    ~=, loc: .{ .start = 110, .end = 111 }
-33 token: integer_literal, loc: .{ .start = 113, .end = 114 }
-34 token:     ;, loc: .{ .start = 115, .end = 115 }
-35 token: identifier, loc: .{ .start = 122, .end = 122 }
-36 token:    &=, loc: .{ .start = 124, .end = 125 }
-37 token: integer_literal, loc: .{ .start = 127, .end = 128 }
-38 token:     ;, loc: .{ .start = 129, .end = 129 }
-39 token:     }, loc: .{ .start = 131, .end = 131 }
-40 token:     ;, loc: .{ .start = 132, .end = 132 }
-41 token:   eof, loc: .{ .start = 135, .end = 135 }
+ 0 token: identifier, loc: .{ .start = 1, .end = 4 }
+ 1 token:     :, loc: .{ .start = 6, .end = 6 }
+ 2 token:     :, loc: .{ .start = 7, .end = 7 }
+ 3 token: kw_fn, loc: .{ .start = 9, .end = 10 }
+ 4 token:     (, loc: .{ .start = 11, .end = 11 }
+ 5 token:     ), loc: .{ .start = 12, .end = 12 }
+ 6 token:     {, loc: .{ .start = 14, .end = 14 }
+ 7 token: identifier, loc: .{ .start = 21, .end = 21 }
+ 8 token:    +=, loc: .{ .start = 23, .end = 24 }
+ 9 token: integer_literal, loc: .{ .start = 26, .end = 27 }
+10 token:     ;, loc: .{ .start = 28, .end = 28 }
+11 token: identifier, loc: .{ .start = 35, .end = 35 }
+12 token:    -=, loc: .{ .start = 37, .end = 38 }
+13 token: integer_literal, loc: .{ .start = 40, .end = 41 }
+14 token:     ;, loc: .{ .start = 42, .end = 42 }
+15 token: identifier, loc: .{ .start = 49, .end = 49 }
+16 token:    *=, loc: .{ .start = 51, .end = 52 }
+17 token: integer_literal, loc: .{ .start = 54, .end = 55 }
+18 token:     ;, loc: .{ .start = 56, .end = 56 }
+19 token: identifier, loc: .{ .start = 63, .end = 63 }
+20 token:    /=, loc: .{ .start = 65, .end = 66 }
+21 token: integer_literal, loc: .{ .start = 68, .end = 69 }
+22 token:     ;, loc: .{ .start = 70, .end = 70 }
+23 token: identifier, loc: .{ .start = 77, .end = 77 }
+24 token:    %=, loc: .{ .start = 79, .end = 80 }
+25 token: integer_literal, loc: .{ .start = 82, .end = 83 }
+26 token:     ;, loc: .{ .start = 84, .end = 84 }
+27 token: identifier, loc: .{ .start = 91, .end = 91 }
+28 token:    |=, loc: .{ .start = 93, .end = 94 }
+29 token: integer_literal, loc: .{ .start = 96, .end = 97 }
+30 token:     ;, loc: .{ .start = 98, .end = 98 }
+31 token: identifier, loc: .{ .start = 105, .end = 105 }
+32 token:    ~=, loc: .{ .start = 107, .end = 108 }
+33 token: integer_literal, loc: .{ .start = 110, .end = 111 }
+34 token:     ;, loc: .{ .start = 112, .end = 112 }
+35 token: identifier, loc: .{ .start = 119, .end = 119 }
+36 token:    &=, loc: .{ .start = 121, .end = 122 }
+37 token: integer_literal, loc: .{ .start = 124, .end = 125 }
+38 token:     ;, loc: .{ .start = 126, .end = 126 }
+39 token:     }, loc: .{ .start = 128, .end = 128 }
+40 token:     ;, loc: .{ .start = 129, .end = 129 }
+41 token:   eof, loc: .{ .start = 132, .end = 132 }

@@ -1,13 +1,13 @@
 
 ======== ERROR OUTPUT FROM THE PROGRAM ========
-[ERROR at <source>:3:18]
+[ERROR at <source>:3:15]
 Expected a ';' after a statement, found '{'.
    |
- 3 |     val x = loop {
-   |                  ^
+ 3 |     x :: loop {
+   |               ^
 [HELP at <source>:3:5]
 Try putting a ';' after this statement:
    |
- 3 |     val x = loop {
-   |     ^^^^^^^^^^^^
+ 3 |     x :: loop {
+   |     ^^^^^^^^^
 Failed with error: invalid_syntax

@@ -1,8 +1,8 @@
 
 ======== ERROR OUTPUT FROM THE PROGRAM ========
-[ERROR at <source>:3:25]
+[ERROR at <source>:3:22]
 Expected an expression, found '>'.
    |
- 3 |     var number = people->iter()
-   |                         ^
+ 3 |     number := people->iter()
+   |                      ^
 Failed with error: invalid_syntax

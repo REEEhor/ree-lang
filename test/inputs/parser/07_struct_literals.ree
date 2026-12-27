@@ -1,11 +1,11 @@
 
-val Person = struct {
+Person :: struct {
     age: u32;
     name: []u8;
 };
 
-val main = fn() {
-    val pepa = Person.{ 
+main :: fn() {
+    pepa :: Person.{ 
         .age = 20;
         .name = "Josef";
     };

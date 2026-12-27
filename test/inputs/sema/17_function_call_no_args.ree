@@ -1,10 +1,10 @@
 
-val getNumber = fn() i64 {
+getNumber :: fn() i64 {
     return 10;
 };
 
-val main = fn() {
-    var x: i64 = getNumber();
+main :: fn() {
+    x: i64 = getNumber();
 };
 
 

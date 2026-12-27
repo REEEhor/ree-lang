@@ -1,0 +1,18 @@
+17 tokens:
+ 0 token: identifier, loc: .{ .start = 1, .end = 4 }
+ 1 token:     :, loc: .{ .start = 6, .end = 6 }
+ 2 token:     :, loc: .{ .start = 7, .end = 7 }
+ 3 token: kw_fn, loc: .{ .start = 9, .end = 10 }
+ 4 token:     (, loc: .{ .start = 11, .end = 11 }
+ 5 token:     ), loc: .{ .start = 12, .end = 12 }
+ 6 token:     {, loc: .{ .start = 14, .end = 14 }
+ 7 token: identifier, loc: .{ .start = 20, .end = 20 }
+ 8 token:     :, loc: .{ .start = 21, .end = 21 }
+ 9 token: identifier, loc: .{ .start = 23, .end = 25 }
+10 token: identifier, loc: .{ .start = 27, .end = 29 }
+11 token:     =, loc: .{ .start = 31, .end = 31 }
+12 token: integer_literal, loc: .{ .start = 33, .end = 33 }
+13 token:     ;, loc: .{ .start = 34, .end = 34 }
+14 token:     }, loc: .{ .start = 36, .end = 36 }
+15 token:     ;, loc: .{ .start = 37, .end = 37 }
+16 token:   eof, loc: .{ .start = 39, .end = 39 }

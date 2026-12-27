@@ -5,11 +5,11 @@ Returning 'bool' from a function with return type 'void'.
    |
  3 |     return true;
    |     ^^^^^^^^^^^
-[HELP at <source>:2:14]
+[HELP at <source>:2:11]
 Return type 'void' is implitly declared here.
    |
- 2 | val foo = fn() {
-   |              ^^^
+ 2 | foo :: fn() {
+   |           ^^^
 
 
 Encountered error: type_check.

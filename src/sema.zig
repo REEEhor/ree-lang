@@ -983,18 +983,18 @@ pub const Sema = struct {
         }
 
         switch (declaration.kind) {
-            .val => {
+            .compiletime => {
                 if (comptime_value == null) {
                     sema.reporter.err(
-                        sema.loc_of(node),
-                        "Could not figure out the compile-time-known value for this 'val {s}'.",
+                        sema.loc_of(declaration.inital_value.?),
+                        "Could not figure out the compile-time-known value for the constant '{s}' out of this expression:",
                         .{sema.ast.text_at(declaration.identifier)},
                     );
-                    sema.reporter.help(.no_location, "'val'ues are required to have a compile-time-known value.", .{});
+                    sema.reporter.help(.no_location, "Identifiers declared with ':' are compile-time-known constants.", .{});
                     return InnerError.already_reported;
                 }
             },
-            .@"var" => comptime_value = null,
+            .runtime => comptime_value = null,
         }
 
         const register_result = sema.lexical_context.register_symbol(

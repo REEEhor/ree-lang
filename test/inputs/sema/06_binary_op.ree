@@ -1,9 +1,9 @@
 
-val main = fn() void {
-    var a1: i64 = 10 + 20 - 30;
-    var a2: bool = 40 > 50 and 41 <= 51 or !false;
-    var a3: i64 = 60 ~ 70;
-    var a4: i64 = 80 ~ ~90;
+main :: fn() void {
+    a1: i64 = 10 + 20 - 30;
+    a2: bool = 40 > 50 and 41 <= 51 or !false;
+    a3: i64 = 60 ~ 70;
+    a4: i64 = 80 ~ ~90;
 };
 
 

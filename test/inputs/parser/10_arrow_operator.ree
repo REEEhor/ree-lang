@@ -1,7 +1,7 @@
 
-val main = fn() {
-    var honza: Person = create_person();
-    var petr: Person = create_person();
+main :: fn() {
+    honza: Person = create_person();
+    petr: Person = create_person();
 
     sayHi(honza);
     honza->sayHi();

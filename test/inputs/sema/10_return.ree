@@ -1,19 +1,19 @@
 
-val returnsVoid = fn () void {
+returnsVoid :: fn () void {
     return;
     return {};
 };
 
-val returnsI64 = fn() i64 {
+returnsI64 :: fn() i64 {
     return 10;
 };
 
-val returnAsExpression = fn() void {
-    var x: []^^i64 = { return };
+returnAsExpression :: fn() void {
+    x: []^^i64 = { return };
 };
 
 
-val main = fn() {};
+main :: fn() {};
 
 
 

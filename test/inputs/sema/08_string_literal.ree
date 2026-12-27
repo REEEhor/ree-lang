@@ -1,7 +1,7 @@
 
-val main = fn() {
-    var x = "Hello :)";
-    var y: []i64 = "Hi";
+main :: fn() {
+    x := "Hello :)";
+    y: []i64 = "Hi";
 };
 
 

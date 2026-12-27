@@ -80,8 +80,6 @@ pub const Token = packed struct {
         @"=",
         @",",
         identifier,
-        kw_val,
-        kw_var,
         kw_fn,
         kw_const,
         kw_struct,
@@ -676,11 +674,7 @@ pub const Ast = struct {
         /// Gets filled during the semantic analysis
         symbol_data: ?*sema_module.SymbolData = null,
 
-        pub fn val_or_var_token(decl: Declaration) TokenId {
-            return TokenId{ .index = decl.identifier.index - 1 };
-        }
-
-        pub const Kind = enum(u1) { val, @"var" };
+        pub const Kind = enum(u1) { compiletime, runtime };
     };
 
     pub const FunctionCall = struct {
@@ -790,8 +784,8 @@ fn print_symbol_data(
         try out.print("{BOLD}{BLUE}", .{});
         switch (declaration_node.data) {
             .declaration => |declaration| switch (declaration.kind) {
-                .@"var" => try out.print("var", .{}),
-                .val => try out.print("val", .{}),
+                .runtime => try out.print("var", .{}),
+                .compiletime => try out.print("val", .{}),
             },
             .parameter => try out.print("param", .{}),
             else => unreachable,
@@ -1485,38 +1479,74 @@ pub const Parser = struct {
     const InnerError = Oom || Reported;
 
     /// ```
-    /// ('val'|'var') (':' Type)? '=' Expression
+    ///
+    /// Identifier (':' Type)? '=' Expression
+    ///
+    ///     or
+    ///
+    /// Identifier ':' Type
+    ///
+    ///     if the next token is ';' (which does not get consumed)
+    ///
     /// ```
     /// Note that `Type` is the same as `Expression`
     fn parse_declaration(self: *Parser) InnerError!Ast.Node {
-        const val_var_token = self.advance_token();
-        const kind: Ast.Declaration.Kind = switch (val_var_token.tag) {
-            .kw_val => .val,
-            .kw_var => .@"var",
-            else => {
-                const unexpected = val_var_token;
-                self.reporter.err(.loc(unexpected.loc), "Expected a declaration starting with `val` or `var`. Found '{t}'.", .{unexpected.tag});
-                return Reported.already_reported;
+        const identifier_token = self.try_matching_token(.identifier) orelse {
+            self.reporter.err(.loc(self.loc_of(self.next_token_id)), "Expected a declaration in the form of 'identifier : type = ...', got '{t}'.", .{self.peek_token().tag});
+            return InnerError.already_reported;
+        };
+
+        const colon_token = try self.advance_token_expect(.@":");
+
+        var type_annotation: ?Ast.Node = null;
+        var end_token = colon_token.id;
+
+        if (self.peek_token().tag != .@":" and //
+            self.peek_token().tag != .@"=" and //
+            self.peek_token().tag != .@";" //
+        ) {
+            type_annotation = try self.parse_expression(.{ .min_bp = 0 });
+            end_token = type_annotation.?.span.end;
+        }
+
+        var expect_init_expression = true;
+        const declaration_kind: Ast.Declaration.Kind = sw: switch (self.advance_token().tag) {
+            .@":" => .compiletime,
+            .@"=" => .runtime,
+            .@";" => {
+                if (type_annotation != null) {
+                    // Accept also the form `Identifier ':' Type` when the next token is a ';'
+                    self.unget_token(); // don't consume the ';'
+                    expect_init_expression = false;
+                    break :sw .runtime;
+                }
+                self.reporter.err(.loc(self.loc_of(self.previous_token())), "Expected either a ':' or a '=' after a variable declaration, got ';'.", .{});
+                self.reporter.help(.no_location, "If you want to not initialize the variable, please specify the type explicitely.", .{});
+                return InnerError.already_reported;
+            },
+            else => |unexpected_token_tag| {
+                self.reporter.err(
+                    .loc(self.loc_of(self.previous_token())),
+                    "Expected either a ':' or a '=' after a type annotation, found: '{t}'",
+                    .{unexpected_token_tag},
+                );
+                return InnerError.already_reported;
             },
         };
 
-        const identifier_token: TokenWithId = try self.advance_token_expect(.identifier);
-
-        const explicit_type: ?Ast.Node = if (self.try_matching_token(.@":") != null) blk: {
-            break :blk try self.parse_expression(.{ .min_bp = 0 });
-        } else null;
-
-        _ = try self.advance_token_expect(.@"=");
-
-        const init_expression: Ast.Node = try self.parse_expression(.{ .min_bp = 0 });
+        var init_expression: ?Ast.Node = null;
+        if (expect_init_expression) {
+            init_expression = try self.parse_expression(.{ .min_bp = 0 });
+            end_token = init_expression.?.span.end;
+        }
 
         return Ast.Node.init(
-            span_surrounding(val_var_token, init_expression),
+            span_surrounding(identifier_token, end_token),
             .{ .declaration = Ast.Declaration{
-                .explicit_type = try self.box_optional(explicit_type),
+                .explicit_type = try self.box_optional(type_annotation),
                 .identifier = identifier_token.id,
-                .inital_value = try self.box(init_expression),
-                .kind = kind,
+                .inital_value = try self.box_optional(init_expression),
+                .kind = declaration_kind,
             } },
         );
     }
@@ -1591,6 +1621,15 @@ pub const Parser = struct {
         std.debug.assert(self.advance_token().tag == .@")");
 
         return try params.toOwnedSlice(self.arena);
+    }
+
+    fn parse_maybe_decl_statement(self: *Parser) InnerError!Ast.Node {
+        const declaration_tokens: []const Token.Tag = &.{ .identifier, .@":" };
+        if (self.try_matching_tokens(declaration_tokens)) {
+            self.unget_tokens(declaration_tokens.len);
+            return self.parse_declaration();
+        }
+        return self.parse_non_decl_statement();
     }
 
     /// ```
@@ -1710,14 +1749,7 @@ pub const Parser = struct {
                 }
             }
 
-            const statement: Ast.Node = parse_statement: switch (self.peek_token().tag) {
-                // Expecting a declaration.
-                .kw_val, .kw_var => try self.parse_declaration(),
-                // Expecting an expression or an assignment.
-                else => {
-                    break :parse_statement try self.parse_non_decl_statement();
-                },
-            };
+            const statement: Ast.Node = try self.parse_maybe_decl_statement();
             try statements.append(self.arena, statement);
         };
 
@@ -2183,6 +2215,9 @@ pub const Parser = struct {
     }
     fn unget_token(self: *Parser) void {
         self.next_token_id.index -= 1;
+    }
+    fn unget_tokens(self: *Parser, number_of_tokens: usize) void {
+        self.next_token_id.index -= @intCast(number_of_tokens);
     }
     fn peek_token(self: Parser) TokenWithId {
         return self.get_token(self.next_token_id);

@@ -1,13 +1,13 @@
 
-val Person = struct {
+Person :: struct {
     age: i32;
     name: []u8;
 };
 
-val i: i32 = 3;
+i: i32 : 3;
 
-val main = fn(a:i32,) ((fn())) {
-    var x: (((i32))) = (((10)));
+main :: fn(a:i32,) ((fn())) {
+    x: (((i32))) = (((10)));
     {
         x = 20;
         x = 30 + struct {
@@ -21,7 +21,7 @@ val main = fn(a:i32,) ((fn())) {
     print("Hello world\n");
     print("Hello world\n");
 
-    { var f = (fn(){return 77;})(); }
+    { f := (fn(){return 77;})(); }
 };
 
-val y: i32 = 6 + 40;
+y: i32 : 6 + 40;

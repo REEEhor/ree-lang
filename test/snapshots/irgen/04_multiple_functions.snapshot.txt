@@ -1,44 +1,44 @@
 Semantic analysis:
 
-[2:1-6:1][void] declaration(val) of 'abc' [fn @abc() void|fn @abc|val]
+[2:1-6:1][void] declaration(compiletime) of 'abc' [fn @abc() void|fn @abc|val]
 ├─type: (not specified)
-└─init: [2:11-6:1][fn @abc() void|fn @abc] function_literal
-        ├─header: [2:11-2:14] function_header 0 params
+└─init: [2:8-6:1][fn @abc() void|fn @abc] function_literal
+        ├─header: [2:8-2:11] function_header 0 params
         │         └─return_type: implicit void
-        └─body: [2:16-6:1][void] block with 3 statements:
-                ├─0: [3:5-3:19][void] declaration(var) of 'a' [i64|var]
-                │    ├─type: [3:12-3:14][type|i64] identifier 'i64' [type|i64|builtin]
-                │    └─init: [3:18-3:19][i64|10] integer_literal '10'
-                ├─1: [4:5-4:19][void] declaration(var) of 'b' [i64|var]
-                │    ├─type: [4:12-4:14][type|i64] identifier 'i64' [type|i64|builtin]
-                │    └─init: [4:18-4:19][i64|20] integer_literal '20'
-                └─2: [5:5-5:19][void] declaration(var) of 'c' [i64|var]
-                     ├─type: [5:12-5:14][type|i64] identifier 'i64' [type|i64|builtin]
-                     └─init: [5:18-5:19][i64|30] integer_literal '30'
-[7:1-11:1][void] declaration(val) of 'def' [fn @def() void|fn @def|val]
+        └─body: [2:13-6:1][void] block with 3 statements:
+                ├─0: [3:5-3:15][void] declaration(runtime) of 'a' [i64|var]
+                │    ├─type: [3:8-3:10][type|i64] identifier 'i64' [type|i64|builtin]
+                │    └─init: [3:14-3:15][i64|10] integer_literal '10'
+                ├─1: [4:5-4:15][void] declaration(runtime) of 'b' [i64|var]
+                │    ├─type: [4:8-4:10][type|i64] identifier 'i64' [type|i64|builtin]
+                │    └─init: [4:14-4:15][i64|20] integer_literal '20'
+                └─2: [5:5-5:15][void] declaration(runtime) of 'c' [i64|var]
+                     ├─type: [5:8-5:10][type|i64] identifier 'i64' [type|i64|builtin]
+                     └─init: [5:14-5:15][i64|30] integer_literal '30'
+[7:1-11:1][void] declaration(compiletime) of 'def' [fn @def() void|fn @def|val]
 ├─type: (not specified)
-└─init: [7:11-11:1][fn @def() void|fn @def] function_literal
-        ├─header: [7:11-7:14] function_header 0 params
+└─init: [7:8-11:1][fn @def() void|fn @def] function_literal
+        ├─header: [7:8-7:11] function_header 0 params
         │         └─return_type: implicit void
-        └─body: [7:16-11:1][void] block with 3 statements:
-                ├─0: [8:5-8:19][void] declaration(var) of 'd' [i64|var]
-                │    ├─type: [8:12-8:14][type|i64] identifier 'i64' [type|i64|builtin]
-                │    └─init: [8:18-8:19][i64|40] integer_literal '40'
-                ├─1: [9:5-9:19][void] declaration(var) of 'e' [i64|var]
-                │    ├─type: [9:12-9:14][type|i64] identifier 'i64' [type|i64|builtin]
-                │    └─init: [9:18-9:19][i64|50] integer_literal '50'
-                └─2: [10:5-10:19][void] declaration(var) of 'f' [i64|var]
-                     ├─type: [10:12-10:14][type|i64] identifier 'i64' [type|i64|builtin]
-                     └─init: [10:18-10:19][i64|60] integer_literal '60'
-[12:1-14:1][void] declaration(val) of 'main' [fn @main() void|fn @main|val]
+        └─body: [7:13-11:1][void] block with 3 statements:
+                ├─0: [8:5-8:15][void] declaration(runtime) of 'd' [i64|var]
+                │    ├─type: [8:8-8:10][type|i64] identifier 'i64' [type|i64|builtin]
+                │    └─init: [8:14-8:15][i64|40] integer_literal '40'
+                ├─1: [9:5-9:15][void] declaration(runtime) of 'e' [i64|var]
+                │    ├─type: [9:8-9:10][type|i64] identifier 'i64' [type|i64|builtin]
+                │    └─init: [9:14-9:15][i64|50] integer_literal '50'
+                └─2: [10:5-10:15][void] declaration(runtime) of 'f' [i64|var]
+                     ├─type: [10:8-10:10][type|i64] identifier 'i64' [type|i64|builtin]
+                     └─init: [10:14-10:15][i64|60] integer_literal '60'
+[12:1-14:1][void] declaration(compiletime) of 'main' [fn @main() void|fn @main|val]
 ├─type: (not specified)
-└─init: [12:12-14:1][fn @main() void|fn @main] function_literal
-        ├─header: [12:12-12:15] function_header 0 params
+└─init: [12:9-14:1][fn @main() void|fn @main] function_literal
+        ├─header: [12:9-12:12] function_header 0 params
         │         └─return_type: implicit void
-        └─body: [12:17-14:1][void] block with 1 statement:
-                └─0: [13:5-13:19][void] declaration(var) of 'x' [i64|var]
-                     ├─type: [13:12-13:14][type|i64] identifier 'i64' [type|i64|builtin]
-                     └─init: [13:18-13:19][i64|70] integer_literal '70'
+        └─body: [12:14-14:1][void] block with 1 statement:
+                └─0: [13:5-13:15][void] declaration(runtime) of 'x' [i64|var]
+                     ├─type: [13:8-13:10][type|i64] identifier 'i64' [type|i64|builtin]
+                     └─init: [13:14-13:15][i64|70] integer_literal '70'
 
 
 Lowering to IR:

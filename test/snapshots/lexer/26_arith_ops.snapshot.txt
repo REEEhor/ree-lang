@@ -1,47 +1,47 @@
 46 tokens:
- 0 token: kw_val, loc: .{ .start = 1, .end = 3 }
- 1 token: identifier, loc: .{ .start = 5, .end = 8 }
- 2 token:     =, loc: .{ .start = 10, .end = 10 }
- 3 token: kw_fn, loc: .{ .start = 12, .end = 13 }
- 4 token:     (, loc: .{ .start = 14, .end = 14 }
- 5 token:     ), loc: .{ .start = 15, .end = 15 }
- 6 token:     {, loc: .{ .start = 17, .end = 17 }
- 7 token: identifier, loc: .{ .start = 23, .end = 23 }
- 8 token:     +, loc: .{ .start = 25, .end = 25 }
- 9 token: identifier, loc: .{ .start = 27, .end = 27 }
-10 token:     /, loc: .{ .start = 29, .end = 29 }
-11 token: identifier, loc: .{ .start = 31, .end = 31 }
-12 token:     %, loc: .{ .start = 33, .end = 33 }
-13 token: identifier, loc: .{ .start = 35, .end = 35 }
-14 token:     &, loc: .{ .start = 37, .end = 37 }
-15 token: identifier, loc: .{ .start = 39, .end = 39 }
-16 token:     ;, loc: .{ .start = 40, .end = 40 }
-17 token: identifier, loc: .{ .start = 46, .end = 46 }
-18 token:     +, loc: .{ .start = 48, .end = 48 }
-19 token: identifier, loc: .{ .start = 50, .end = 50 }
-20 token:     -, loc: .{ .start = 52, .end = 52 }
-21 token: identifier, loc: .{ .start = 54, .end = 54 }
-22 token:     %, loc: .{ .start = 56, .end = 56 }
-23 token: identifier, loc: .{ .start = 58, .end = 58 }
-24 token:     |, loc: .{ .start = 60, .end = 60 }
-25 token: identifier, loc: .{ .start = 62, .end = 62 }
-26 token:     ~, loc: .{ .start = 64, .end = 64 }
-27 token: identifier, loc: .{ .start = 66, .end = 66 }
-28 token:     +, loc: .{ .start = 68, .end = 68 }
-29 token: identifier, loc: .{ .start = 70, .end = 70 }
-30 token:     ;, loc: .{ .start = 71, .end = 71 }
-31 token: identifier, loc: .{ .start = 77, .end = 77 }
-32 token:     *, loc: .{ .start = 79, .end = 79 }
-33 token: identifier, loc: .{ .start = 81, .end = 81 }
-34 token:     +, loc: .{ .start = 83, .end = 83 }
-35 token: identifier, loc: .{ .start = 85, .end = 85 }
-36 token:     |, loc: .{ .start = 87, .end = 87 }
-37 token: identifier, loc: .{ .start = 89, .end = 89 }
-38 token:     ~, loc: .{ .start = 91, .end = 91 }
-39 token: identifier, loc: .{ .start = 93, .end = 93 }
-40 token:     -, loc: .{ .start = 95, .end = 95 }
-41 token: identifier, loc: .{ .start = 97, .end = 97 }
-42 token:     ;, loc: .{ .start = 98, .end = 98 }
-43 token:     }, loc: .{ .start = 100, .end = 100 }
-44 token:     ;, loc: .{ .start = 101, .end = 101 }
-45 token:   eof, loc: .{ .start = 105, .end = 105 }
+ 0 token: identifier, loc: .{ .start = 1, .end = 4 }
+ 1 token:     :, loc: .{ .start = 6, .end = 6 }
+ 2 token:     :, loc: .{ .start = 7, .end = 7 }
+ 3 token: kw_fn, loc: .{ .start = 9, .end = 10 }
+ 4 token:     (, loc: .{ .start = 11, .end = 11 }
+ 5 token:     ), loc: .{ .start = 12, .end = 12 }
+ 6 token:     {, loc: .{ .start = 14, .end = 14 }
+ 7 token: identifier, loc: .{ .start = 20, .end = 20 }
+ 8 token:     +, loc: .{ .start = 22, .end = 22 }
+ 9 token: identifier, loc: .{ .start = 24, .end = 24 }
+10 token:     /, loc: .{ .start = 26, .end = 26 }
+11 token: identifier, loc: .{ .start = 28, .end = 28 }
+12 token:     %, loc: .{ .start = 30, .end = 30 }
+13 token: identifier, loc: .{ .start = 32, .end = 32 }
+14 token:     &, loc: .{ .start = 34, .end = 34 }
+15 token: identifier, loc: .{ .start = 36, .end = 36 }
+16 token:     ;, loc: .{ .start = 37, .end = 37 }
+17 token: identifier, loc: .{ .start = 43, .end = 43 }
+18 token:     +, loc: .{ .start = 45, .end = 45 }
+19 token: identifier, loc: .{ .start = 47, .end = 47 }
+20 token:     -, loc: .{ .start = 49, .end = 49 }
+21 token: identifier, loc: .{ .start = 51, .end = 51 }
+22 token:     %, loc: .{ .start = 53, .end = 53 }
+23 token: identifier, loc: .{ .start = 55, .end = 55 }
+24 token:     |, loc: .{ .start = 57, .end = 57 }
+25 token: identifier, loc: .{ .start = 59, .end = 59 }
+26 token:     ~, loc: .{ .start = 61, .end = 61 }
+27 token: identifier, loc: .{ .start = 63, .end = 63 }
+28 token:     +, loc: .{ .start = 65, .end = 65 }
+29 token: identifier, loc: .{ .start = 67, .end = 67 }
+30 token:     ;, loc: .{ .start = 68, .end = 68 }
+31 token: identifier, loc: .{ .start = 74, .end = 74 }
+32 token:     *, loc: .{ .start = 76, .end = 76 }
+33 token: identifier, loc: .{ .start = 78, .end = 78 }
+34 token:     +, loc: .{ .start = 80, .end = 80 }
+35 token: identifier, loc: .{ .start = 82, .end = 82 }
+36 token:     |, loc: .{ .start = 84, .end = 84 }
+37 token: identifier, loc: .{ .start = 86, .end = 86 }
+38 token:     ~, loc: .{ .start = 88, .end = 88 }
+39 token: identifier, loc: .{ .start = 90, .end = 90 }
+40 token:     -, loc: .{ .start = 92, .end = 92 }
+41 token: identifier, loc: .{ .start = 94, .end = 94 }
+42 token:     ;, loc: .{ .start = 95, .end = 95 }
+43 token:     }, loc: .{ .start = 97, .end = 97 }
+44 token:     ;, loc: .{ .start = 98, .end = 98 }
+45 token:   eof, loc: .{ .start = 102, .end = 102 }

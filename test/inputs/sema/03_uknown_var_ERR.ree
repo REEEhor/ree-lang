@@ -1,5 +1,5 @@
 
-val main = fn() {
-    var x: i64 = idk;
+main :: fn() {
+    x: i64 = idk;
 };
 

@@ -1,6 +1,6 @@
-[1:1-1:19][void] declaration(val) of 'main' [fn @main() void|fn @main|val]
+[1:1-1:16][void] declaration(compiletime) of 'main' [fn @main() void|fn @main|val]
 ├─type: (not specified)
-└─init: [1:12-1:19][fn @main() void|fn @main] function_literal
-        ├─header: [1:12-1:15] function_header 0 params
+└─init: [1:9-1:16][fn @main() void|fn @main] function_literal
+        ├─header: [1:9-1:12] function_header 0 params
         │         └─return_type: implicit void
-        └─body: [1:17-1:19][void] block with 0 statements
+        └─body: [1:14-1:16][void] block with 0 statements

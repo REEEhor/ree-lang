@@ -1,14 +1,14 @@
 
-val main = fn() {
-    val name = "Petr";
-    val age = 30;
+main :: fn() {
+    name :: "Petr";
+    age :: 30;
     print("Hello "name", how are you?");
     print("Hi! I am "name" and I am "age" years old.");
 
     createPerson("Karel"age);
     createPerson("Jan"age"Novak");
     createPerson(age"Oliver"age);
-    val count = getCount(age"postfix");
+    count :: getCount(age"postfix");
     print("Some text "name" with expr", "separate text");
 
 

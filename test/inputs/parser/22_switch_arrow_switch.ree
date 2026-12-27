@@ -1,5 +1,5 @@
 
-val main = fn() {
+main :: fn() {
     switch(firstValue) {
         10 => ^honza,
         20 => { print("Ahoj"); ^petr },

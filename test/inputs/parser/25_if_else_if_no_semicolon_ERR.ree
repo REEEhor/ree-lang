@@ -1,5 +1,5 @@
 
-val main = fn() {
+main :: fn() {
     if (false) {
         x = 10;
     } else if (false) {

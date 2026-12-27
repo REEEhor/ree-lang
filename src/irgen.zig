@@ -41,7 +41,7 @@ pub const IrGen = struct {
         for (root.declarations) |*declaration_node| {
             assert(declaration_node.data == .declaration);
             const declaration = &declaration_node.data.declaration;
-            if (declaration.kind == .@"var") {
+            if (declaration.kind == .runtime) {
                 return irgen.todo(declaration_node, "Lower global VARiables.", .{});
             }
             const comptime_value = declaration.symbol_data.?.comptime_value.?;
@@ -54,7 +54,7 @@ pub const IrGen = struct {
         for (root.declarations) |*declaration_node| {
             assert(declaration_node.data == .declaration);
             const declaration = &declaration_node.data.declaration;
-            if (declaration.kind == .@"var") {
+            if (declaration.kind == .runtime) {
                 return irgen.todo(declaration_node, "Lower global VARiables.", .{});
             }
             const comptime_value = declaration.symbol_data.?.comptime_value.?;
@@ -67,7 +67,7 @@ pub const IrGen = struct {
 
     fn register_function(irgen: *IrGen, declaration_node: *Ast.Node) InnerError!void {
         const declaration = declaration_node.data.declaration;
-        if (declaration.kind == .@"var") {
+        if (declaration.kind == .runtime) {
             return irgen.todo(declaration_node, "Lower declaration of function pointer variables.", .{});
         }
         const function_definition = irgen.sema.get_fn(declaration.symbol_data.?.comptime_value.?.function);
@@ -188,7 +188,7 @@ pub const IrGen = struct {
     fn lower_declaration(irgen: *IrGen, node: *Ast.Node) InnerError!void {
         const declaration = node.data.declaration;
 
-        if (declaration.kind == .val) {
+        if (declaration.kind == .compiletime) {
             return irgen.todo(node, "implement lowering of 'val' declarations (these could be pretty trivial i think?)", .{});
         }
 

@@ -1,0 +1,9 @@
+[2:1-2:6][void] declaration(runtime) of 'g' [i64|var]
+├─type: [2:4-2:6][type|i64] identifier 'i64' [type|i64|builtin]
+└─init: (not specified)
+[4:1-4:15][void] declaration(compiletime) of 'main' [fn @main() void|fn @main|val]
+├─type: (not specified)
+└─init: [4:9-4:15][fn @main() void|fn @main] function_literal
+        ├─header: [4:9-4:12] function_header 0 params
+        │         └─return_type: implicit void
+        └─body: [4:14-4:15][void] block with 0 statements

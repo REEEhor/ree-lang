@@ -1,5 +1,5 @@
 
-val main = fn () (
+main :: fn () (
 
     fn() type {
         return u8;

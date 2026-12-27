@@ -1,15 +1,15 @@
 
 ======== ERROR OUTPUT FROM THE PROGRAM ========
-[ERROR at <source>:3:18]
+[ERROR at <source>:3:14]
 Type mismatch, expected 'i64', got 'bool'.
    |
- 3 |     var x: i64 = true;
-   |                  ^^^^
-[HELP at <source>:3:12]
+ 3 |     x: i64 = true;
+   |              ^^^^
+[HELP at <source>:3:8]
 Type 'i64' required from here:
    |
- 3 |     var x: i64 = true;
-   |            ^^^
+ 3 |     x: i64 = true;
+   |        ^^^
 
 
 Encountered error: type_check.

@@ -1,9 +1,9 @@
-[2:1-7:1][void] declaration(val) of 'main' [fn @main() void|fn @main|val]
+[2:1-7:1][void] declaration(compiletime) of 'main' [fn @main() void|fn @main|val]
 ├─type: (not specified)
-└─init: [2:12-7:1][fn @main() void|fn @main] function_literal
-        ├─header: [2:12-2:15] function_header 0 params
+└─init: [2:9-7:1][fn @main() void|fn @main] function_literal
+        ├─header: [2:9-2:12] function_header 0 params
         │         └─return_type: implicit void
-        └─body: [2:17-7:1][void] block with 4 statements:
+        └─body: [2:14-7:1][void] block with 4 statements:
                 ├─0: [3:5-3:7][i64|10] unary_op(plus)
                 │    └─in: [3:6-3:7][i64|10] integer_literal '10'
                 ├─1: [4:5-4:7][i64|-20] unary_op(minus)

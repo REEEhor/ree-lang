@@ -1,13 +1,13 @@
 
-val main = fn() {
-    var number: i32 = 10;
-    var ptr: ^i32 = ^number;
-    var copy_of_number: i32 = number^;
+main :: fn() {
+    number: i32 = 10;
+    ptr: ^i32 = ^number;
+    copy_of_number: i32 = number^;
 
-    var member1: ^i32 = ^honza.age;
-    var member2: ^i32 = ^people[20].age;
-    var member3: i32 = honza_ptr^.age;
-    var member4: i32 = people_ptrs[30]^;
+    member1: ^i32 = ^honza.age;
+    member2: ^i32 = ^people[20].age;
+    member3: i32 = honza_ptr^.age;
+    member4: i32 = people_ptrs[30]^;
 
-    var expr = 40 + ptr^ * 50;
+    expr := 40 + ptr^ * 50;
 };

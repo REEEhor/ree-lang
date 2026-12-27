@@ -1,9 +1,9 @@
-[2:1-10:1] declaration(val) of 'main'
+[2:1-10:1] declaration(compiletime) of 'main'
 ├─type: (not specified)
-└─init: [2:12-10:1] function_literal
-        ├─header: [2:12-8:3] function_header 0 params
-        │         └─return_type: [2:18-8:3] function_call 0 arguments
-        │                        └─fn: [2:18-8:1] parentheses
+└─init: [2:9-10:1] function_literal
+        ├─header: [2:9-8:3] function_header 0 params
+        │         └─return_type: [2:15-8:3] function_call 0 arguments
+        │                        └─fn: [2:15-8:1] parentheses
         │                              └─in: [4:5-6:5] function_literal
         │                                    ├─header: [4:5-4:13] function_header 0 params
         │                                    │         └─return_type: [4:10-4:13] identifier 'type'

@@ -1,23 +1,23 @@
-[2:1-11:1] declaration(val) of 'main'
+[2:1-11:1] declaration(compiletime) of 'main'
 ├─type: (not specified)
-└─init: [2:12-11:1] function_literal
-        ├─header: [2:12-2:15] function_header 0 params
+└─init: [2:9-11:1] function_literal
+        ├─header: [2:9-2:12] function_header 0 params
         │         └─return_type: implicit void
-        └─body: [2:17-11:1] block with 4 statements:
+        └─body: [2:14-11:1] block with 4 statements:
                 ├─0: [3:5-3:19] if
                 │    ├─cond: [3:9-3:15] binary_op(cmp_lt)
                 │    │       ├─lhs: [3:9-3:10] integer_literal '10'
                 │    │       └─rhs: [3:14-3:15] integer_literal '20'
                 │    └─then: [3:18-3:19] block with 0 statements
-                ├─1: [4:5-4:37] declaration(var) of 'cond1'
+                ├─1: [4:5-4:34] declaration(runtime) of 'cond1'
                 │    ├─type: (not specified)
-                │    └─init: [4:17-4:37] binary_op(logic_and)
-                │            ├─lhs: [4:17-4:24] binary_op(cmp_gteq)
-                │            │      ├─lhs: [4:17-4:18] integer_literal '30'
-                │            │      └─rhs: [4:23-4:24] integer_literal '40'
-                │            └─rhs: [4:30-4:37] binary_op(cmp_eq)
-                │                   ├─lhs: [4:30-4:31] integer_literal '50'
-                │                   └─rhs: [4:36-4:37] integer_literal '60'
+                │    └─init: [4:14-4:34] binary_op(logic_and)
+                │            ├─lhs: [4:14-4:21] binary_op(cmp_gteq)
+                │            │      ├─lhs: [4:14-4:15] integer_literal '30'
+                │            │      └─rhs: [4:20-4:21] integer_literal '40'
+                │            └─rhs: [4:27-4:34] binary_op(cmp_eq)
+                │                   ├─lhs: [4:27-4:28] integer_literal '50'
+                │                   └─rhs: [4:33-4:34] integer_literal '60'
                 ├─2: [5:5-9:5] while
                 │    ├─cond: [5:12-5:17] binary_op(cmp_lt)
                 │    │       ├─lhs: [5:12-5:13] integer_literal '70'
@@ -52,22 +52,22 @@
                 │                 │              └─rhs: [6:85-6:86] unary_op(logic_not)
                 │                 │                     └─in: [6:86-6:86] identifier 'h'
                 │                 └─then: [6:89-8:9] block with 0 statements
-                └─3: [10:5-10:55] declaration(var) of 'cond2'
+                └─3: [10:5-10:52] declaration(runtime) of 'cond2'
                      ├─type: (not specified)
-                     └─init: [10:17-10:55] unary_op(logic_not)
-                             └─in: [10:18-10:55] parentheses
-                                   └─in: [10:19-10:54] binary_op(cmp_lteq)
-                                         ├─lhs: [10:19-10:43] binary_op(cmp_eq)
-                                         │      ├─lhs: [10:19-10:36] binary_op(cmp_eq)
-                                         │      │      ├─lhs: [10:19-10:25] binary_op(sub)
-                                         │      │      │      ├─lhs: [10:19-10:19] identifier 'i'
-                                         │      │      │      └─rhs: [10:23-10:25] integer_literal '140'
-                                         │      │      └─rhs: [10:30-10:36] binary_op(add)
-                                         │      │             ├─lhs: [10:30-10:32] integer_literal '150'
-                                         │      │             └─rhs: [10:36-10:36] identifier 'j'
-                                         │      └─rhs: [10:41-10:43] integer_literal '160'
-                                         └─rhs: [10:48-10:54] unary_op(logic_not)
-                                                └─in: [10:49-10:54] unary_op(logic_not)
-                                                      └─in: [10:50-10:54] unary_op(logic_not)
-                                                            └─in: [10:51-10:54] unary_op(logic_not)
-                                                                  └─in: [10:52-10:54] integer_literal '170'
+                     └─init: [10:14-10:52] unary_op(logic_not)
+                             └─in: [10:15-10:52] parentheses
+                                   └─in: [10:16-10:51] binary_op(cmp_lteq)
+                                         ├─lhs: [10:16-10:40] binary_op(cmp_eq)
+                                         │      ├─lhs: [10:16-10:33] binary_op(cmp_eq)
+                                         │      │      ├─lhs: [10:16-10:22] binary_op(sub)
+                                         │      │      │      ├─lhs: [10:16-10:16] identifier 'i'
+                                         │      │      │      └─rhs: [10:20-10:22] integer_literal '140'
+                                         │      │      └─rhs: [10:27-10:33] binary_op(add)
+                                         │      │             ├─lhs: [10:27-10:29] integer_literal '150'
+                                         │      │             └─rhs: [10:33-10:33] identifier 'j'
+                                         │      └─rhs: [10:38-10:40] integer_literal '160'
+                                         └─rhs: [10:45-10:51] unary_op(logic_not)
+                                                └─in: [10:46-10:51] unary_op(logic_not)
+                                                      └─in: [10:47-10:51] unary_op(logic_not)
+                                                            └─in: [10:48-10:51] unary_op(logic_not)
+                                                                  └─in: [10:49-10:51] integer_literal '170'

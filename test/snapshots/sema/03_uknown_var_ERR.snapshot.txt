@@ -1,10 +1,10 @@
 
 ======== ERROR OUTPUT FROM THE PROGRAM ========
-[ERROR at <source>:3:18]
+[ERROR at <source>:3:14]
 Unknown identifer 'idk' :(
    |
- 3 |     var x: i64 = idk;
-   |                  ^^^
+ 3 |     x: i64 = idk;
+   |              ^^^
 
 
 Encountered error: type_check.

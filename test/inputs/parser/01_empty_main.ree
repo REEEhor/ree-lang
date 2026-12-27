@@ -1,2 +1,2 @@
-val main = fn() {};
+main :: fn() {};
 

@@ -1,8 +1,8 @@
 
-val main = fn() {
-    var a: []i64 = return;
-    var b: [][]i64 = return;
-    var c: []^[]^[][]bool = return;
+main :: fn() {
+    a: []i64 = return;
+    b: [][]i64 = return;
+    c: []^[]^[][]bool = return;
 };
 
 

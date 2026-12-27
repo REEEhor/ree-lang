@@ -1,0 +1,8 @@
+
+======== ERROR OUTPUT FROM THE PROGRAM ========
+[ERROR at <source>:3:12]
+Expected either a ':' or a '=' after a type annotation, found: 'identifier'
+   |
+ 3 |     x: i64 i64 = 1;
+   |            ^^^
+Failed with error: invalid_syntax

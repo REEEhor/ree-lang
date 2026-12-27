@@ -1,28 +1,28 @@
-[2:1-27:1] declaration(val) of 'main'
+[2:1-27:1] declaration(compiletime) of 'main'
 ├─type: (not specified)
-└─init: [2:12-27:1] function_literal
-        ├─header: [2:12-2:15] function_header 0 params
+└─init: [2:9-27:1] function_literal
+        ├─header: [2:9-2:12] function_header 0 params
         │         └─return_type: implicit void
-        └─body: [2:17-27:1] block with 7 statements:
-                ├─0: [3:5-3:16] declaration(var) of 'b1'
+        └─body: [2:14-27:1] block with 7 statements:
+                ├─0: [3:5-3:13] declaration(runtime) of 'b1'
                 │    ├─type: (not specified)
-                │    └─init: [3:14-3:16] block with 0 statements
-                ├─1: [5:5-5:19] declaration(var) of 'b2'
+                │    └─init: [3:11-3:13] block with 0 statements
+                ├─1: [5:5-5:16] declaration(runtime) of 'b2'
                 │    ├─type: (not specified)
-                │    └─init: [5:14-5:19] block (expr) with 1 statement:
-                │            └─0: [5:16-5:17] integer_literal '10'
-                ├─2: [7:5-7:20] declaration(var) of 'b3'
+                │    └─init: [5:11-5:16] block (expr) with 1 statement:
+                │            └─0: [5:13-5:14] integer_literal '10'
+                ├─2: [7:5-7:17] declaration(runtime) of 'b3'
                 │    ├─type: (not specified)
-                │    └─init: [7:14-7:20] block with 1 statement:
-                │            └─0: [7:16-7:17] integer_literal '20'
-                ├─3: [9:5-12:5] declaration(var) of 'b3'
+                │    └─init: [7:11-7:17] block with 1 statement:
+                │            └─0: [7:13-7:14] integer_literal '20'
+                ├─3: [9:5-12:5] declaration(runtime) of 'b3'
                 │    ├─type: (not specified)
-                │    └─init: [9:14-12:5] block with 2 statements:
+                │    └─init: [9:11-12:5] block with 2 statements:
                 │            ├─0: [10:9-10:10] integer_literal '31'
                 │            └─1: [11:9-11:10] integer_literal '32'
-                ├─4: [14:5-18:5] declaration(var) of 'b4'
+                ├─4: [14:5-18:5] declaration(runtime) of 'b4'
                 │    ├─type: (not specified)
-                │    └─init: [14:14-18:5] block (expr) with 3 statements:
+                │    └─init: [14:11-18:5] block (expr) with 3 statements:
                 │            ├─0: [15:9-15:19] function_call 1 argument
                 │            │    ├─fn: [15:9-15:13] identifier 'print'
                 │            │    └─arg0: [15:15-15:18] string_literal '"41"'

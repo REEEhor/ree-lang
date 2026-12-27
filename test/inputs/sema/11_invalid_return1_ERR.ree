@@ -1,7 +1,7 @@
 
-val foo = fn() i64 {
+foo :: fn() i64 {
     return true;
 };
 
-val main = fn () {};
+main :: fn () {};
 

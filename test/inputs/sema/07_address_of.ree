@@ -1,11 +1,11 @@
 
-val main = fn() {
-    var number: i64 = 10;
-    var ptr: ^i64 = ^number;
-    var ptr2: ^^i64 = ^ptr;
-    var ptr3: ^^^i64 = ^ptr2;
-    var ptr4: ^^^^i64 = ^ptr3;
-    var ptr5: ^^^^^i64 = ^ptr4;
+main :: fn() {
+    number: i64 = 10;
+    ptr: ^i64 = ^number;
+    ptr2: ^^i64 = ^ptr;
+    ptr3: ^^^i64 = ^ptr2;
+    ptr4: ^^^^i64 = ^ptr3;
+    ptr5: ^^^^^i64 = ^ptr4;
 };
 
 

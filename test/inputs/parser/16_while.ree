@@ -1,5 +1,5 @@
 
-val main = fn() {
+main :: fn() {
     while (condition) {
         print("Hello");
     }

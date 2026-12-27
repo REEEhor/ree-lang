@@ -1,5 +1,5 @@
 
-val main = fn() {
+main :: fn() {
     for (a in as) {
         af();
     }

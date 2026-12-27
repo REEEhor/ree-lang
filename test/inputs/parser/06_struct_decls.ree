@@ -1,17 +1,17 @@
 
-val Person = struct {
+Person :: struct {
     age: u32;
     name: []const u8;
     next_person: ^Person;
     most_liked_flavor: ^const IceCream;
 };
 
-val IceCream = struct {
+IceCream :: struct {
     flavor: []u8;
     color: Color;
 };
 
-val Color = struct {
+Color :: struct {
     index: u32;
 };
 

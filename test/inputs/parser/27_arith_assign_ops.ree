@@ -1,5 +1,5 @@
 
-val main = fn() {
+main :: fn() {
      a += 10;
      b -= 20;
      c *= 30;

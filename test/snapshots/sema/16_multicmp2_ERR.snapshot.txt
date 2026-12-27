@@ -1,10 +1,10 @@
 
 ======== ERROR OUTPUT FROM THE PROGRAM ========
-[ERROR at <source>:4:19]
+[ERROR at <source>:4:15]
 Cannot compare types 'bool' and 'i64'.
    |
- 4 |     var b: bool = 20 == x == 30 == 40;
-   |                   ^^^^^^^^^^^^^
+ 4 |     b: bool = 20 == x == 30 == 40;
+   |               ^^^^^^^^^^^^^
 
 
 Encountered error: type_check.

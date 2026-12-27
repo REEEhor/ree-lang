@@ -1,72 +1,72 @@
-[2:1-2:19][void] declaration(val) of 'BoolPtr' [type|^bool|val]
+[2:1-2:16][void] declaration(compiletime) of 'BoolPtr' [type|^bool|val]
 ├─type: (not specified)
-└─init: [2:15-2:19][type|^bool] pointer_to
-        └─to: [2:16-2:19][type|bool] identifier 'bool' [type|bool|builtin]
-[4:1-4:24][void] declaration(val) of 'fun1' [fn() void|fn @anon0|val]
-├─type: [4:11-4:14][type|fn() void] type_function_ptr 0 params
+└─init: [2:12-2:16][type|^bool] pointer_to
+        └─to: [2:13-2:16][type|bool] identifier 'bool' [type|bool|builtin]
+[4:1-4:20][void] declaration(compiletime) of 'fun1' [fn() void|fn @anon0|val]
+├─type: [4:7-4:10][type|fn() void] type_function_ptr 0 params
 │       └─return_type: implicit void
-└─init: [4:18-4:24][fn @anon0() void|fn @anon0] function_literal
-        ├─header: [4:18-4:21] function_header 0 params
+└─init: [4:14-4:20][fn @anon0() void|fn @anon0] function_literal
+        ├─header: [4:14-4:17] function_header 0 params
         │         └─return_type: implicit void
-        └─body: [4:23-4:24][void] block with 0 statements
-[6:1-6:36][void] declaration(val) of 'fun2' [fn(i64) void|fn @anon1|val]
-├─type: [6:11-6:20][type|fn(i64) void] type_function_ptr 1 param:
-│       ├─param0: [6:14-6:19] parameter 'a'
-│       │         └─type: [6:17-6:19][type|i64] identifier 'i64' [type|i64|builtin]
+        └─body: [4:19-4:20][void] block with 0 statements
+[6:1-6:32][void] declaration(compiletime) of 'fun2' [fn(i64) void|fn @anon1|val]
+├─type: [6:7-6:16][type|fn(i64) void] type_function_ptr 1 param:
+│       ├─param0: [6:10-6:15] parameter 'a'
+│       │         └─type: [6:13-6:15][type|i64] identifier 'i64' [type|i64|builtin]
 │       └─return_type: implicit void
-└─init: [6:24-6:36][fn @anon1(i64) void|fn @anon1] function_literal
-        ├─header: [6:24-6:33] function_header 1 param:
-        │         ├─param0: [6:27-6:32] parameter 'a'
- [i64|param]        │         │         └─type: [6:30-6:32][type|i64] identifier 'i64' [type|i64|builtin]
+└─init: [6:20-6:32][fn @anon1(i64) void|fn @anon1] function_literal
+        ├─header: [6:20-6:29] function_header 1 param:
+        │         ├─param0: [6:23-6:28] parameter 'a'
+ [i64|param]        │         │         └─type: [6:26-6:28][type|i64] identifier 'i64' [type|i64|builtin]
         │         └─return_type: implicit void
-        └─body: [6:35-6:36][void] block with 0 statements
-[7:1-7:29][void] declaration(val) of 'fun3' [fn(i64) void|fn @anon1|val]
-├─type: [7:11-7:22][type|fn(i64) void] type_function_ptr 1 param:
-│       ├─param0: [7:14-7:16] parameter (no identifier)
-│       │         └─type: [7:14-7:16][type|i64] identifier 'i64' [type|i64|builtin]
-│       └─return_type: [7:19-7:22][type|void] identifier 'void' [type|void|builtin]
-└─init: [7:26-7:29][fn(i64) void|fn @anon1] identifier 'fun2' [fn(i64) void|fn @anon1|val]
-[9:1-9:49][void] declaration(val) of 'fun4' [fn(^bool) void|fn @anon2|val]
-├─type: [9:11-9:24][type|fn(^bool) void] type_function_ptr 1 param:
-│       ├─param0: [9:14-9:23] parameter 'b'
-│       │         └─type: [9:17-9:23][type|^bool] identifier 'BoolPtr' [type|^bool|val]
+        └─body: [6:31-6:32][void] block with 0 statements
+[7:1-7:25][void] declaration(compiletime) of 'fun3' [fn(i64) void|fn @anon1|val]
+├─type: [7:7-7:18][type|fn(i64) void] type_function_ptr 1 param:
+│       ├─param0: [7:10-7:12] parameter (no identifier)
+│       │         └─type: [7:10-7:12][type|i64] identifier 'i64' [type|i64|builtin]
+│       └─return_type: [7:15-7:18][type|void] identifier 'void' [type|void|builtin]
+└─init: [7:22-7:25][fn(i64) void|fn @anon1] identifier 'fun2' [fn(i64) void|fn @anon1|val]
+[9:1-9:45][void] declaration(compiletime) of 'fun4' [fn(^bool) void|fn @anon2|val]
+├─type: [9:7-9:20][type|fn(^bool) void] type_function_ptr 1 param:
+│       ├─param0: [9:10-9:19] parameter 'b'
+│       │         └─type: [9:13-9:19][type|^bool] identifier 'BoolPtr' [type|^bool|val]
 │       └─return_type: implicit void
-└─init: [9:28-9:49][fn @anon2(^bool) void|fn @anon2] function_literal
-        ├─header: [9:28-9:46] function_header 1 param:
-        │         ├─param0: [9:31-9:40] parameter 'b'
- [^bool|param]        │         │         └─type: [9:34-9:40][type|^bool] identifier 'BoolPtr' [type|^bool|val]
-        │         └─return_type: [9:43-9:46][type|void] identifier 'void' [type|void|builtin]
-        └─body: [9:48-9:49][void] block with 0 statements
-[10:1-10:28][void] declaration(val) of 'fun5' [fn(^bool) void|fn @anon2|val]
-├─type: [10:11-10:21][type|fn(^bool) void] type_function_ptr 1 param:
-│       ├─param0: [10:14-10:20] parameter (no identifier)
-│       │         └─type: [10:14-10:20][type|^bool] identifier 'BoolPtr' [type|^bool|val]
+└─init: [9:24-9:45][fn @anon2(^bool) void|fn @anon2] function_literal
+        ├─header: [9:24-9:42] function_header 1 param:
+        │         ├─param0: [9:27-9:36] parameter 'b'
+ [^bool|param]        │         │         └─type: [9:30-9:36][type|^bool] identifier 'BoolPtr' [type|^bool|val]
+        │         └─return_type: [9:39-9:42][type|void] identifier 'void' [type|void|builtin]
+        └─body: [9:44-9:45][void] block with 0 statements
+[10:1-10:24][void] declaration(compiletime) of 'fun5' [fn(^bool) void|fn @anon2|val]
+├─type: [10:7-10:17][type|fn(^bool) void] type_function_ptr 1 param:
+│       ├─param0: [10:10-10:16] parameter (no identifier)
+│       │         └─type: [10:10-10:16][type|^bool] identifier 'BoolPtr' [type|^bool|val]
 │       └─return_type: implicit void
-└─init: [10:25-10:28][fn(^bool) void|fn @anon2] identifier 'fun4' [fn(^bool) void|fn @anon2|val]
-[12:1-12:29][void] declaration(val) of 'fun6' [fn @fun6(i64) ^i64|fn @fun6|val]
+└─init: [10:21-10:24][fn(^bool) void|fn @anon2] identifier 'fun4' [fn(^bool) void|fn @anon2|val]
+[12:1-12:26][void] declaration(compiletime) of 'fun6' [fn @fun6(i64) ^i64|fn @fun6|val]
 ├─type: (not specified)
-└─init: [12:12-12:29][fn @fun6(i64) ^i64|fn @fun6] function_literal
-        ├─header: [12:12-12:26] function_header 1 param:
-        │         ├─param0: [12:15-12:20] parameter 'c'
- [i64|param]        │         │         └─type: [12:18-12:20][type|i64] identifier 'i64' [type|i64|builtin]
-        │         └─return_type: [12:23-12:26][type|^i64] pointer_to
-        │                        └─to: [12:24-12:26][type|i64] identifier 'i64' [type|i64|builtin]
-        └─body: [12:28-12:29][void] block with 0 statements
-[13:1-13:42][void] declaration(val) of 'fun7' [fn(i64) ^i64|fn @fun6|val]
-├─type: [13:11-13:35][type|fn(i64) ^i64] type_function_ptr 1 param:
-│       ├─param0: [13:14-13:23] parameter 'd'
-│       │         └─type: [13:17-13:23][type|i64] parentheses
-│       │                 └─in: [13:18-13:22][type|i64] parentheses
-│       │                       └─in: [13:19-13:21][type|i64] identifier 'i64' [type|i64|builtin]
-│       └─return_type: [13:26-13:35][type|^i64] parentheses
-│                      └─in: [13:27-13:34][type|^i64] parentheses
-│                            └─in: [13:28-13:33][type|^i64] parentheses
-│                                  └─in: [13:29-13:32][type|^i64] pointer_to
-│                                        └─to: [13:30-13:32][type|i64] identifier 'i64' [type|i64|builtin]
-└─init: [13:39-13:42][fn @fun6(i64) ^i64|fn @fun6] identifier 'fun6' [fn @fun6(i64) ^i64|fn @fun6|val]
-[15:1-15:18][void] declaration(val) of 'main' [fn @main() void|fn @main|val]
+└─init: [12:9-12:26][fn @fun6(i64) ^i64|fn @fun6] function_literal
+        ├─header: [12:9-12:23] function_header 1 param:
+        │         ├─param0: [12:12-12:17] parameter 'c'
+ [i64|param]        │         │         └─type: [12:15-12:17][type|i64] identifier 'i64' [type|i64|builtin]
+        │         └─return_type: [12:20-12:23][type|^i64] pointer_to
+        │                        └─to: [12:21-12:23][type|i64] identifier 'i64' [type|i64|builtin]
+        └─body: [12:25-12:26][void] block with 0 statements
+[13:1-13:38][void] declaration(compiletime) of 'fun7' [fn(i64) ^i64|fn @fun6|val]
+├─type: [13:7-13:31][type|fn(i64) ^i64] type_function_ptr 1 param:
+│       ├─param0: [13:10-13:19] parameter 'd'
+│       │         └─type: [13:13-13:19][type|i64] parentheses
+│       │                 └─in: [13:14-13:18][type|i64] parentheses
+│       │                       └─in: [13:15-13:17][type|i64] identifier 'i64' [type|i64|builtin]
+│       └─return_type: [13:22-13:31][type|^i64] parentheses
+│                      └─in: [13:23-13:30][type|^i64] parentheses
+│                            └─in: [13:24-13:29][type|^i64] parentheses
+│                                  └─in: [13:25-13:28][type|^i64] pointer_to
+│                                        └─to: [13:26-13:28][type|i64] identifier 'i64' [type|i64|builtin]
+└─init: [13:35-13:38][fn @fun6(i64) ^i64|fn @fun6] identifier 'fun6' [fn @fun6(i64) ^i64|fn @fun6|val]
+[15:1-15:15][void] declaration(compiletime) of 'main' [fn @main() void|fn @main|val]
 ├─type: (not specified)
-└─init: [15:12-15:18][fn @main() void|fn @main] function_literal
-        ├─header: [15:12-15:15] function_header 0 params
+└─init: [15:9-15:15][fn @main() void|fn @main] function_literal
+        ├─header: [15:9-15:12] function_header 0 params
         │         └─return_type: implicit void
-        └─body: [15:17-15:18][void] block with 0 statements
+        └─body: [15:14-15:15][void] block with 0 statements

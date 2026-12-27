@@ -1,0 +1,10 @@
+
+======== ERROR OUTPUT FROM THE PROGRAM ========
+[ERROR at <source>:3:8]
+Expected either a ':' or a '=' after a variable declaration, got ';'.
+   |
+ 3 |     x :;
+   |        ^
+[HELP]
+If you want to not initialize the variable, please specify the type explicitely.
+Failed with error: invalid_syntax

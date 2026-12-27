@@ -1,16 +1,16 @@
-[2:1-4:1] declaration(val) of 'main'
+[2:1-4:1] declaration(compiletime) of 'main'
 ├─type: (not specified)
-└─init: [2:12-4:1] function_literal
-        ├─header: [2:12-2:20] function_header 0 params
-        │         └─return_type: [2:17-2:20] identifier 'void'
-        └─body: [2:22-4:1] block with 1 statement:
-                └─0: [3:5-3:37] declaration(var) of 'f'
+└─init: [2:9-4:1] function_literal
+        ├─header: [2:9-2:17] function_header 0 params
+        │         └─return_type: [2:14-2:17] identifier 'void'
+        └─body: [2:19-4:1] block with 1 statement:
+                └─0: [3:5-3:34] declaration(runtime) of 'f'
                      ├─type: (not specified)
-                     └─init: [3:13-3:37] function_call 0 arguments
-                             └─fn: [3:13-3:35] parentheses
-                                   └─in: [3:15-3:33] function_literal
-                                         ├─header: [3:15-3:18] function_header 0 params
+                     └─init: [3:10-3:34] function_call 0 arguments
+                             └─fn: [3:10-3:32] parentheses
+                                   └─in: [3:12-3:30] function_literal
+                                         ├─header: [3:12-3:15] function_header 0 params
                                          │         └─return_type: implicit void
-                                         └─body: [3:20-3:33] block with 1 statement:
-                                                 └─0: [3:22-3:30] return_statement
-                                                      └─expr: [3:29-3:30] integer_literal '77'
+                                         └─body: [3:17-3:30] block with 1 statement:
+                                                 └─0: [3:19-3:27] return_statement
+                                                      └─expr: [3:26-3:27] integer_literal '77'

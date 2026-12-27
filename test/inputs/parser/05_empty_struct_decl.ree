@@ -1,4 +1,4 @@
 
-val EmptyStruct: type = struct { };
+EmptyStruct: type : struct { };
 
 

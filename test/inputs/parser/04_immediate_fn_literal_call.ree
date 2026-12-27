@@ -1,5 +1,5 @@
 
-val main = fn() void {
-    var f = ( fn() { return 77; } )();
+main :: fn() void {
+    f := ( fn() { return 77; } )();
 };
 

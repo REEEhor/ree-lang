@@ -1,6 +1,6 @@
 
-val main = fn() void {
-    var x: i64 = true;
+main :: fn() void {
+    x: i64 = true;
 };
 
 
