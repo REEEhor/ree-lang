@@ -18,5 +18,5 @@ Lowering to IR:
 fn main():
   slots:
     $x: size 8, align 8
-  main.bb0:
+  main.entry:
     store 10 into $x

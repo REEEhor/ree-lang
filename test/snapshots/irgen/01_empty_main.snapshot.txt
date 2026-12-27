@@ -14,4 +14,4 @@ Lowering to IR:
 
 fn main():
   slots:
-  main.bb0:
+  main.entry:

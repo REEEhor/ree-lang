@@ -145,7 +145,7 @@ pub const IrGen = struct {
 
         irgen.append_to(&irgen.current_function.basic_blocks, irgen.box(Ir.BasicBlock{
             .instructions = .empty,
-            .name = irgen.str_concat(&.{ irgen.current_function.name, ".bb0" }),
+            .name = irgen.str_concat(&.{ irgen.current_function.name, ".entry" }),
         }));
 
         irgen.current_basic_block = irgen.current_function.basic_blocks.items[0];

@@ -30,7 +30,7 @@ fn main():
     $x: size 8, align 8
     $y: size 8, align 8
     $z: size 8, align 8
-  main.bb0:
+  main.entry:
     store 10 into $x
     store 20 into $y
     r0 = load $x
