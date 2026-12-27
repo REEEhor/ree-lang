@@ -695,14 +695,14 @@ pub const Ast = struct {
 
     pub const UnaryOp = struct {
         operand: *Node,
-        kind: Kind,
+        kind: UnaryOpKind,
+    };
 
-        pub const Kind = enum(u8) {
-            plus,
-            minus,
-            logic_not,
-            bit_negate,
-        };
+    pub const UnaryOpKind = enum(u8) {
+        plus,
+        minus,
+        logic_not,
+        bit_negate,
     };
 
     pub const BinaryOp = struct {
@@ -1881,7 +1881,7 @@ pub const Parser = struct {
                 inline .@"+", .@"-", .@"!", .@"~" => |op_token_tag| {
                     const binding_power = prefix_binding_power(comptime op_token_tag);
                     const rhs = try self.parse_expression(.{ .min_bp = binding_power.right });
-                    const kind: Ast.UnaryOp.Kind = switch (comptime op_token_tag) {
+                    const kind: Ast.UnaryOpKind = switch (comptime op_token_tag) {
                         .@"+" => .plus,
                         .@"-" => .minus,
                         .@"!" => .logic_not,
