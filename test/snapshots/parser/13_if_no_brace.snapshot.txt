@@ -4,8 +4,8 @@
         ├─header: [2:9-2:12] function_header 0 params
         │         └─return_type: implicit void
         └─body: [2:14-4:1] block with 1 statement:
-                └─0: [3:5-3:20] if
-                     ├─cond: [3:9-3:12] identifier 'true'
-                     └─then: [3:15-3:20] assignment
-                             ├─dest: [3:15-3:15] identifier 'y'
-                             └─src: [3:19-3:20] integer_literal '20'
+                └─0: [3:5-3:18] if
+                     ├─cond: [3:8-3:11] identifier 'true'
+                     └─then: [3:13-3:18] assignment
+                             ├─dest: [3:13-3:13] identifier 'y'
+                             └─src: [3:17-3:18] integer_literal '20'

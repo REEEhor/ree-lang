@@ -1,17 +1,17 @@
 
 main :: fn() {
-    if (false) {
+    if false {
         x = 10;
-    } else if (false) {
+    } else if false {
         y = 20;
-    } else if (true) {
+    } else if true {
         z = 30;
-    } else if (maybe) w = 40
+    } else if maybe w = 40
     else {
         t = 50;
     }
 
-    a :: if (true) 33 else if (maybe) 44 else 55;
+    a :: if true 33 else if maybe 44 else 55;
 };
 
 

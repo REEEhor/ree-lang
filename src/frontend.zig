@@ -89,6 +89,7 @@ pub const Token = packed struct {
         kw_for,
         kw_while,
         kw_if,
+        kw_do,
         kw_else,
         integer_literal,
         string_literal,
@@ -1452,12 +1453,7 @@ pub const Parser = struct {
                 Oom.OutOfMemory => return Oom.OutOfMemory,
             };
             try root_declarations.append(self.arena, decl);
-
-            if (self.advance_token().tag != .@";") {
-                const unexpected = self.previous_token();
-                self.reporter.err(.loc(unexpected.loc), "Expected ';' after a declaration, found '{t}'.", .{unexpected.tag});
-                return ParseError.invalid_syntax;
-            }
+            _ = self.try_matching_token(.@";");
         }
         std.debug.assert(self.advance_token().tag == .eof);
 
@@ -1646,9 +1642,8 @@ pub const Parser = struct {
         switch (self.peek_token().tag) {
             .kw_while => {
                 const keyword_while = self.advance_token();
-                _ = try self.advance_token_expect(.@"(");
                 const condition = try self.parse_expression(.{ .min_bp = 0 });
-                _ = try self.advance_token_expect(.@")");
+                _ = self.try_matching_token(.kw_do);
                 const body = try self.parse_non_decl_statement();
                 //
                 const span = span_surrounding(keyword_while, body);
@@ -1853,9 +1848,8 @@ pub const Parser = struct {
                 },
                 .kw_if => {
                     const if_keyword = token;
-                    _ = try self.advance_token_expect(.@"(");
                     const condition: Ast.Node = try self.parse_expression(.{ .min_bp = 0 });
-                    _ = try self.advance_token_expect(.@")");
+                    _ = self.try_matching_token(.kw_do);
                     const then_branch: Ast.Node = try self.parse_non_decl_statement();
 
                     var span_end = span_of(then_branch).end;
@@ -1879,14 +1873,16 @@ pub const Parser = struct {
 
                     var should_parse_body = true;
                     if (self.is_parsing_return_type) should_parse_body = false;
-                    if (self.peek_token().tag != .@"{") should_parse_body = false;
+                    if (self.peek_token().tag != .@"{" and self.peek_token().tag != .kw_do) should_parse_body = false;
 
                     if (!should_parse_body) {
                         const fn_type = Ast.NodeData{ .type_function_ptr = .{ .header = try self.box(header) } };
                         break :parse_fn_type_or_fn_literal Ast.Node.init(span_of(header), fn_type);
                     }
 
-                    const body: Ast.Node = try self.parse_block();
+                    _ = self.try_matching_token(.kw_do);
+
+                    const body: Ast.Node = try self.parse_non_decl_statement();
                     const function_literal = try self.arena.create(Ast.FunctionLiteral);
                     function_literal.* = .{
                         .body = try self.box(body),
@@ -1901,7 +1897,7 @@ pub const Parser = struct {
                     const return_keyword = self.previous_token();
                     var return_value: ?Ast.Node = null;
                     switch (self.peek_token().tag) {
-                        .@";", .@",", .@")", .@"}", .kw_else => {},
+                        .@";", .@",", .@")", .@"}", .kw_else, .kw_do => {},
                         else => return_value = try self.parse_expression(.{ .min_bp = 0 }),
                     }
                     const span = span_surrounding_optional_end(return_keyword, return_value);

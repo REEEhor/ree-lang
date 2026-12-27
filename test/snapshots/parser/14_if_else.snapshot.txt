@@ -5,8 +5,8 @@
         │         └─return_type: implicit void
         └─body: [2:14-8:1] block (expr) with 1 statement:
                 └─0: [3:5-7:5] if
-                     ├─cond: [3:9-3:12] identifier 'true'
-                     ├─then: [3:15-5:5] block with 1 statement:
+                     ├─cond: [3:8-3:11] identifier 'true'
+                     ├─then: [3:13-5:5] block with 1 statement:
                      │       └─0: [4:9-4:14] assignment
                      │            ├─dest: [4:9-4:9] identifier 'x'
                      │            └─src: [4:13-4:14] integer_literal '10'

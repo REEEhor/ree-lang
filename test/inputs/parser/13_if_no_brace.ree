@@ -1,5 +1,5 @@
 
 main :: fn() {
-    if (true) y = 20;
+    if true y = 20;
 };
 

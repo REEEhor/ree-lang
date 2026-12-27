@@ -5,30 +5,30 @@
         │         └─return_type: implicit void
         └─body: [2:14-12:1][void] block with 5 statements:
                 ├─0: [3:5-5:5][void] if
-                │    ├─cond: [3:9-3:13][bool|false] identifier 'false' [bool|false|builtin]
-                │    └─then: [3:16-5:5][void] block with 1 statement:
+                │    ├─cond: [3:8-3:12][bool|false] identifier 'false' [bool|false|builtin]
+                │    └─then: [3:14-5:5][void] block with 1 statement:
                 │            └─0: [4:9-4:14][never] return_statement
-                ├─1: [7:5-7:29][void] declaration(runtime) of 'a' [i64|var]
+                ├─1: [7:5-7:27][void] declaration(runtime) of 'a' [i64|var]
                 │    ├─type: (not specified)
-                │    └─init: [7:10-7:29][i64|10] if
-                │            ├─cond: [7:14-7:17][bool|true] identifier 'true' [bool|true|builtin]
-                │            ├─then: [7:20-7:21][i64|10] integer_literal '10'
-                │            └─else: [7:28-7:29][i64|20] integer_literal '20'
-                ├─2: [8:5-8:33][void] declaration(runtime) of 'b' [i64|var]
+                │    └─init: [7:10-7:27][i64|10] if
+                │            ├─cond: [7:13-7:16][bool|true] identifier 'true' [bool|true|builtin]
+                │            ├─then: [7:18-7:19][i64|10] integer_literal '10'
+                │            └─else: [7:26-7:27][i64|20] integer_literal '20'
+                ├─2: [8:5-8:31][void] declaration(runtime) of 'b' [i64|var]
                 │    ├─type: (not specified)
-                │    └─init: [8:10-8:33][i64|30] if
-                │            ├─cond: [8:14-8:17][bool|true] identifier 'true' [bool|true|builtin]
-                │            ├─then: [8:20-8:21][i64|30] integer_literal '30'
-                │            └─else: [8:28-8:33][i64] implicit_coersion(from_never)
-                │                    └─of: [8:28-8:33][never] return_statement
-                ├─3: [9:5-9:33][void] declaration(runtime) of 'c' [i64|var]
+                │    └─init: [8:10-8:31][i64|30] if
+                │            ├─cond: [8:13-8:16][bool|true] identifier 'true' [bool|true|builtin]
+                │            ├─then: [8:18-8:19][i64|30] integer_literal '30'
+                │            └─else: [8:26-8:31][i64] implicit_coersion(from_never)
+                │                    └─of: [8:26-8:31][never] return_statement
+                ├─3: [9:5-9:31][void] declaration(runtime) of 'c' [i64|var]
                 │    ├─type: (not specified)
-                │    └─init: [9:10-9:33][i64] if
-                │            ├─cond: [9:14-9:17][bool|true] identifier 'true' [bool|true|builtin]
-                │            ├─then: [9:20-9:25][i64] implicit_coersion(from_never)
-                │            │       └─of: [9:20-9:25][never] return_statement
-                │            └─else: [9:32-9:33][i64|40] integer_literal '40'
-                └─4: [11:5-11:23][never] return_statement
-                     └─expr: [11:12-11:23][void] if
-                             ├─cond: [11:16-11:19][bool|true] identifier 'true' [bool|true|builtin]
-                             └─then: [11:22-11:23][void] block with 0 statements
+                │    └─init: [9:10-9:31][i64] if
+                │            ├─cond: [9:13-9:16][bool|true] identifier 'true' [bool|true|builtin]
+                │            ├─then: [9:18-9:23][i64] implicit_coersion(from_never)
+                │            │       └─of: [9:18-9:23][never] return_statement
+                │            └─else: [9:30-9:31][i64|40] integer_literal '40'
+                └─4: [11:5-11:21][never] return_statement
+                     └─expr: [11:12-11:21][void] if
+                             ├─cond: [11:15-11:18][bool|true] identifier 'true' [bool|true|builtin]
+                             └─then: [11:20-11:21][void] block with 0 statements

@@ -1,4 +1,4 @@
-27 tokens:
+25 tokens:
  0 token: identifier, loc: .{ .start = 1, .end = 4 }
  1 token:     :, loc: .{ .start = 6, .end = 6 }
  2 token:     :, loc: .{ .start = 7, .end = 7 }
@@ -7,22 +7,20 @@
  5 token:     ), loc: .{ .start = 12, .end = 12 }
  6 token:     {, loc: .{ .start = 14, .end = 14 }
  7 token: kw_if, loc: .{ .start = 20, .end = 21 }
- 8 token:     (, loc: .{ .start = 23, .end = 23 }
- 9 token: identifier, loc: .{ .start = 24, .end = 27 }
-10 token:     ), loc: .{ .start = 28, .end = 28 }
-11 token:     {, loc: .{ .start = 30, .end = 30 }
-12 token: identifier, loc: .{ .start = 40, .end = 40 }
-13 token:     =, loc: .{ .start = 42, .end = 42 }
-14 token: integer_literal, loc: .{ .start = 44, .end = 45 }
-15 token:     ;, loc: .{ .start = 46, .end = 46 }
-16 token:     }, loc: .{ .start = 52, .end = 52 }
-17 token: kw_else, loc: .{ .start = 54, .end = 57 }
-18 token:     {, loc: .{ .start = 59, .end = 59 }
-19 token: identifier, loc: .{ .start = 69, .end = 69 }
-20 token:     =, loc: .{ .start = 71, .end = 71 }
-21 token: integer_literal, loc: .{ .start = 73, .end = 74 }
-22 token:     ;, loc: .{ .start = 75, .end = 75 }
-23 token:     }, loc: .{ .start = 81, .end = 81 }
-24 token:     }, loc: .{ .start = 83, .end = 83 }
-25 token:     ;, loc: .{ .start = 84, .end = 84 }
-26 token:   eof, loc: .{ .start = 87, .end = 87 }
+ 8 token: identifier, loc: .{ .start = 23, .end = 26 }
+ 9 token:     {, loc: .{ .start = 28, .end = 28 }
+10 token: identifier, loc: .{ .start = 38, .end = 38 }
+11 token:     =, loc: .{ .start = 40, .end = 40 }
+12 token: integer_literal, loc: .{ .start = 42, .end = 43 }
+13 token:     ;, loc: .{ .start = 44, .end = 44 }
+14 token:     }, loc: .{ .start = 50, .end = 50 }
+15 token: kw_else, loc: .{ .start = 52, .end = 55 }
+16 token:     {, loc: .{ .start = 57, .end = 57 }
+17 token: identifier, loc: .{ .start = 67, .end = 67 }
+18 token:     =, loc: .{ .start = 69, .end = 69 }
+19 token: integer_literal, loc: .{ .start = 71, .end = 72 }
+20 token:     ;, loc: .{ .start = 73, .end = 73 }
+21 token:     }, loc: .{ .start = 79, .end = 79 }
+22 token:     }, loc: .{ .start = 81, .end = 81 }
+23 token:     ;, loc: .{ .start = 82, .end = 82 }
+24 token:   eof, loc: .{ .start = 85, .end = 85 }

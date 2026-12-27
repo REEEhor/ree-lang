@@ -5,38 +5,38 @@
         │         └─return_type: implicit void
         └─body: [2:14-15:1] block with 2 statements:
                 ├─0: [3:5-12:5] if
-                │    ├─cond: [3:9-3:13] identifier 'false'
-                │    ├─then: [3:16-5:5] block with 1 statement:
+                │    ├─cond: [3:8-3:12] identifier 'false'
+                │    ├─then: [3:14-5:5] block with 1 statement:
                 │    │       └─0: [4:9-4:14] assignment
                 │    │            ├─dest: [4:9-4:9] identifier 'x'
                 │    │            └─src: [4:13-4:14] integer_literal '10'
                 │    └─else: [5:12-12:5] if
-                │            ├─cond: [5:16-5:20] identifier 'false'
-                │            ├─then: [5:23-7:5] block with 1 statement:
+                │            ├─cond: [5:15-5:19] identifier 'false'
+                │            ├─then: [5:21-7:5] block with 1 statement:
                 │            │       └─0: [6:9-6:14] assignment
                 │            │            ├─dest: [6:9-6:9] identifier 'y'
                 │            │            └─src: [6:13-6:14] integer_literal '20'
                 │            └─else: [7:12-12:5] if
-                │                    ├─cond: [7:16-7:19] identifier 'true'
-                │                    ├─then: [7:22-9:5] block with 1 statement:
+                │                    ├─cond: [7:15-7:18] identifier 'true'
+                │                    ├─then: [7:20-9:5] block with 1 statement:
                 │                    │       └─0: [8:9-8:14] assignment
                 │                    │            ├─dest: [8:9-8:9] identifier 'z'
                 │                    │            └─src: [8:13-8:14] integer_literal '30'
                 │                    └─else: [9:12-12:5] if
-                │                            ├─cond: [9:16-9:20] identifier 'maybe'
-                │                            ├─then: [9:23-9:28] assignment
-                │                            │       ├─dest: [9:23-9:23] identifier 'w'
-                │                            │       └─src: [9:27-9:28] integer_literal '40'
+                │                            ├─cond: [9:15-9:19] identifier 'maybe'
+                │                            ├─then: [9:21-9:26] assignment
+                │                            │       ├─dest: [9:21-9:21] identifier 'w'
+                │                            │       └─src: [9:25-9:26] integer_literal '40'
                 │                            └─else: [10:10-12:5] block with 1 statement:
                 │                                    └─0: [11:9-11:14] assignment
                 │                                         ├─dest: [11:9-11:9] identifier 't'
                 │                                         └─src: [11:13-11:14] integer_literal '50'
-                └─1: [14:5-14:48] declaration(compiletime) of 'a'
+                └─1: [14:5-14:44] declaration(compiletime) of 'a'
                      ├─type: (not specified)
-                     └─init: [14:10-14:48] if
-                             ├─cond: [14:14-14:17] identifier 'true'
-                             ├─then: [14:20-14:21] integer_literal '33'
-                             └─else: [14:28-14:48] if
-                                     ├─cond: [14:32-14:36] identifier 'maybe'
-                                     ├─then: [14:39-14:40] integer_literal '44'
-                                     └─else: [14:47-14:48] integer_literal '55'
+                     └─init: [14:10-14:44] if
+                             ├─cond: [14:13-14:16] identifier 'true'
+                             ├─then: [14:18-14:19] integer_literal '33'
+                             └─else: [14:26-14:44] if
+                                     ├─cond: [14:29-14:33] identifier 'maybe'
+                                     ├─then: [14:35-14:36] integer_literal '44'
+                                     └─else: [14:43-14:44] integer_literal '55'

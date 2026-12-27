@@ -1,9 +1,10 @@
 
-val main = fn() {
-    var x: i64 = 10;
-    x = x + 1;
-};
+    main :: fn() do println("Hello REE :D")
 
 
+    lol :: fn() {
+        if x do do_something() else y
+
+    }
 
 

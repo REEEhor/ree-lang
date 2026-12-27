@@ -1,14 +1,14 @@
 
 main :: fn() {
-    while (condition) {
+    while condition {
         print("Hello");
     }
 
-    while (condition) print("Hi");
+    while condition print("Hi");
 
-    while (another_condition) x = 1;
+    while another_condition x = 1;
 
-    while (condition)
+    while condition
         underWhile();
         impostor();
         sus();
