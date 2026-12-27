@@ -1,0 +1,8 @@
+
+val main = fn() {
+    var x: i64 = 10;
+    var y: i64 = 20;
+
+    var z: i64 = x + 30 * y;
+};
+

@@ -1,0 +1,5 @@
+
+val main = fn() {
+    var x: i64 = 10;
+};
+

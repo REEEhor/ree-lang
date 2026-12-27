@@ -35,12 +35,17 @@ pub const IrGen = struct {
     pub const InnerError = error{ already_reported, TODO };
 
     fn do_lowering_inner(irgen: *IrGen) InnerError!void {
+        const root = irgen.ast.root.data.root;
+        assert(root.declarations.len == 1);
+        const main_fn = root.declarations[0].data.declaration.inital_value.?.data.function_literal;
+        const body_statements = main_fn.body.data.block.statements;
+
         irgen.ir.functions.append(irgen.arena, function: {
             const ptr = irgen.arena.create(Ir.Function) catch |oom| oom_panic(oom);
             ptr.* = Ir.Function{
                 .basic_blocks = .empty,
                 .slots = .empty,
-                .name = "main",
+                .name = irgen.ast.text_at(root.declarations[0].data.declaration.identifier),
                 .parameters = .empty,
             };
             break :function ptr;
@@ -52,18 +57,13 @@ pub const IrGen = struct {
             const ptr = irgen.arena.create(Ir.BasicBlock) catch |oom| oom_panic(oom);
             ptr.* = Ir.BasicBlock{
                 .instructions = .empty,
-                .name = "bb0",
+                .name = irgen.str_concat(&.{ irgen.current_function.name, ".bb0" }),
             };
             break :bb ptr;
         }) catch |oom| oom_panic(oom);
 
         irgen.current_basic_block = irgen.current_function.basic_blocks.items[0];
         irgen.next_instruction_index = 0;
-
-        const root = irgen.ast.root.data.root;
-        assert(root.declarations.len == 1);
-        const main_fn = root.declarations[0].data.declaration.inital_value.?.data.function_literal;
-        const body_statements = main_fn.body.data.block.statements;
         for (body_statements) |*statement| {
             _ = try irgen.lower_statement(statement);
         }
@@ -258,6 +258,10 @@ pub const IrGen = struct {
         };
     }
 
+    fn str_concat(irgen: *IrGen, strings: []const []const u8) []u8 {
+        return std.mem.concat(irgen.arena, u8, strings) catch |oom| oom_panic(oom);
+    }
+
     // fn lower_lvalue(ir_gen: *IrGen, node: *Ast.Node) InnerError!Ir.Value {
     //     //
     // }
@@ -441,3 +445,95 @@ const IrPrinter = struct {
     ir: Ir,
     out: FmtTerminal,
 };
+
+test {
+    const snap = @import("snapshot_testing.zig");
+    const test_options = @import("snapshot_test_options");
+
+    const producer = struct {
+        fn producer(input: []const u8, backing_allocator: std.mem.Allocator, out: *std.Io.Writer, err_out: *std.Io.Writer) anyerror!void {
+            const source_code = input;
+            var arena = std.heap.ArenaAllocator.init(backing_allocator);
+            defer arena.deinit();
+            const gpa = arena.allocator();
+
+            const tokens: []const ree.frontend.Token = try ree.frontend.tokenize(
+                .{ .gpa = gpa, .source_code = source_code },
+            );
+            var reporter = Reporter{
+                .terminal = .{ .mode = .no_color, .writer = err_out },
+                .source_code = source_code,
+                .filepath = null,
+            };
+            var parser = ree.frontend.Parser{
+                .arena = gpa,
+                .next_token_id = .{ .index = 0 },
+                .nodes = .empty,
+                .reporter = &reporter,
+                .tokens = tokens,
+            };
+            const ast: Ast = parser.parse() catch |err| switch (err) {
+                Oom.OutOfMemory => return err,
+                ree.frontend.ParseError.invalid_syntax => {
+                    try err_out.print("Failed with error: {t}\n", .{err});
+                    return;
+                },
+            };
+
+            var interning_manager = ree.sema.SymbolManager{ .gpa = gpa };
+            var lexical_context = ree.sema.LexicalContext.init(gpa);
+            defer lexical_context.deinit_assert_empty();
+
+            var sema = Sema{
+                .arena = arena.allocator(),
+                .ast = ast,
+                .symbol_manager = &interning_manager,
+                .lexical_context = &lexical_context,
+                .reporter = &reporter,
+            };
+
+            const terminal = std.Io.Terminal{ .mode = .no_color, .writer = out };
+
+            try out.print("Semantic analysis:\n\n", .{});
+            try out.flush();
+
+            sema.type_check() catch |err| {
+                try err_out.print("\n\nEncountered error: {t}.", .{err});
+                try err_out.flush();
+                return;
+            };
+
+            try ree.frontend.print_ast(arena.allocator(), terminal, sema.ast, &sema);
+
+            var irgen: IrGen = IrGen{
+                .arena = arena.allocator(),
+                .ir = .{ .functions = .empty },
+                .sema = &sema,
+                .reporter = &reporter,
+                .ast = sema.ast,
+            };
+
+            try out.print("\n\nLowering to IR:\n\n", .{});
+            try out.flush();
+
+            irgen.do_lowering() catch |err| {
+                try err_out.print("\n\nEncountered error: {t}.", .{err});
+                try err_out.flush();
+                return;
+            };
+
+            try print_ir(irgen.ir, terminal);
+        }
+    }.producer;
+
+    const options = test_options;
+    try snap.run_snapshot_tests(.{
+        .snapshots_dir = options.snapshots_dir ++ "/irgen",
+        .test_inputs_dir = options.test_inputs_dir ++ "/irgen",
+        .test_name = "lowering to IR",
+        .producer = producer,
+        .be_verbose = options.be_verbose,
+        .show_diff = options.show_diff,
+        .accept_new_snapshots = options.accept_new_snapshots,
+    });
+}
