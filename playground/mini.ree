@@ -1,4 +1,9 @@
 
-    main :: fn() {}
+    main :: fn() do @println("Hello REE! t="temperature"°C")
+
+    xd :: fn() {
+        foreach(list, fn(x:i64) do @println(x))
+    }
+
 
 

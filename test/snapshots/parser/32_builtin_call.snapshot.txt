@@ -1,0 +1,19 @@
+[2:1-6:1] declaration(compiletime) of 'main'
+├─type: (not specified)
+└─init: [2:9-6:1] function_literal
+        ├─header: [2:9-2:12] function_header 0 params
+        │         └─return_type: implicit void
+        └─body: [2:14-6:1] block with 3 statements:
+                ├─0: [3:5-3:31] builtin_call to '@println'
+                │    └─arg0: [3:14-3:30] string_literal '"Hello from REE!"'
+                ├─1: [4:5-4:35] declaration(runtime) of 'x'
+                │    ├─type: (not specified)
+                │    └─init: [4:10-4:35] builtin_call to '@someIntrinsic'
+                │            ├─arg0: [4:25-4:26] integer_literal '10'
+                │            ├─arg1: [4:29-4:30] integer_literal '20'
+                │            └─arg2: [4:33-4:34] integer_literal '30'
+                └─2: [5:5-5:29] declaration(compiletime) of 's'
+                     ├─type: (not specified)
+                     └─init: [5:10-5:29] builtin_call to '@size_of'
+                             └─arg0: [5:19-5:28] builtin_call to '@TypeOf'
+                                     └─arg0: [5:27-5:27] identifier 'x'

@@ -80,6 +80,7 @@ pub const Token = packed struct {
         @"=",
         @",",
         identifier,
+        builtin_identifier,
         kw_fn,
         kw_const,
         kw_struct,
@@ -135,11 +136,13 @@ pub const Lexer = struct {
                     continue :loop State.start;
                 },
 
-                'A'...'Z', 'a'...'z', '_' => continue :loop .lexing_identifier,
+                'A'...'Z', 'a'...'z', '_' => continue :loop .lexing_identifier_or_builtin_identifier,
 
                 '0'...'9' => continue :loop .lexing_integer_literal,
 
                 '"' => continue :loop .lexing_string_literal,
+
+                '@' => continue :loop .@"saw_@",
 
                 '/' => continue :loop .@"saw_/",
                 '+' => continue :loop .@"saw_+",
@@ -184,15 +187,21 @@ pub const Lexer = struct {
                     else => continue :loop .lexing_string_literal,
                 }
             },
-            .lexing_identifier => {
-                if (self.is_at_end()) break :loop .identifier;
+            .lexing_identifier_or_builtin_identifier => {
+                if (self.is_at_end()) {
+                    const token_text = self.source_code[token_start..self.next_byte_index];
+                    if (token_text[0] == '@') break :loop .builtin_identifier;
+                    if (get_keyword(token_text)) |tag| break :loop tag;
+                    break :loop .identifier;
+                }
                 switch (self.peek_byte()) {
                     '0'...'9', 'A'...'Z', 'a'...'z', '_' => {
                         _ = self.advance_byte();
-                        continue :loop .lexing_identifier;
+                        continue :loop .lexing_identifier_or_builtin_identifier;
                     },
                     else => {
                         const token_text = self.source_code[token_start..self.next_byte_index];
+                        if (token_text[0] == '@') break :loop .builtin_identifier;
                         if (get_keyword(token_text)) |tag| break :loop tag;
                         break :loop .identifier;
                     },
@@ -225,6 +234,15 @@ pub const Lexer = struct {
                     else => break :loop .@"/",
                 }
             },
+
+            .@"saw_@" => {
+                if (self.is_at_end()) break :loop .invalid_token;
+                switch (self.advance_byte()) {
+                    'A'...'Z', 'a'...'z', '_' => continue :loop .lexing_identifier_or_builtin_identifier,
+                    else => break :loop .invalid_token,
+                }
+            },
+
             .lexing_comment => {
                 if (self.is_at_end()) return eof_token;
                 switch (self.advance_byte()) {
@@ -292,8 +310,9 @@ pub const Lexer = struct {
         lexing_comment,
         lexing_integer_literal,
         lexing_invalid_token,
-        lexing_identifier,
+        lexing_identifier_or_builtin_identifier,
         lexing_string_literal,
+        @"saw_@",
         @"saw_+",
         @"saw_-",
         @"saw_*",
@@ -537,6 +556,7 @@ pub const Ast = struct {
             pointer_expr: *Node,
         },
         return_statement: Return,
+        builtin_call: BuiltinCall,
 
         /// Either a type declaration `^i32` or an 'address-of' operator expression `^x`
         pointer_to: AddressOf,
@@ -684,6 +704,12 @@ pub const Ast = struct {
         symbol_data: ?*sema_module.SymbolData = null,
 
         pub const Kind = enum(u1) { compiletime, runtime };
+    };
+
+    pub const BuiltinCall = struct {
+        /// Guaranteed to have the tag '.builtin_identifier'
+        builtin_identifier: TokenId,
+        args: []Node,
     };
 
     pub const FunctionCall = struct {
@@ -962,6 +988,15 @@ fn print_node(printer: *AstPrinter, node: *Ast.Node) !void {
 
             for (args, 0..) |*arg, index| {
                 const ch = try start_child(printer, .is_last(index + 1 == args.len), "arg{d}", .{index});
+                defer ch.end_child();
+                try print_node(printer, arg);
+            }
+        },
+        .builtin_call => |builtin_call| {
+            assert(ast.get_token(builtin_call.builtin_identifier).tag == .builtin_identifier);
+            try out.print(" to '{GREEN}{s}{RESET}'\n", .{ast.text_at(builtin_call.builtin_identifier)});
+            for (builtin_call.args, 0..) |*arg, index| {
+                const ch = try start_child(printer, .is_last(index + 1 == builtin_call.args.len), "arg{d}", .{index});
                 defer ch.end_child();
                 try print_node(printer, arg);
             }
@@ -1968,6 +2003,14 @@ pub const Parser = struct {
                         .{ .parentheses = .{ .inner = try self.box(inner) } },
                     );
                 },
+                .builtin_identifier => {
+                    const args = try self.parse_function_call_arguments_in_parentheses();
+                    const closing_parenthesis = self.previous_token();
+                    break :parse_atom Ast.Node.init(
+                        span_surrounding(token, closing_parenthesis),
+                        .{ .builtin_call = .{ .builtin_identifier = token.id, .args = args } },
+                    );
+                },
 
                 else => {
                     self.reporter.err(.loc(token.loc), "Expected an expression, found '{t}'.", .{token.tag});
@@ -2028,72 +2071,13 @@ pub const Parser = struct {
                                 }
                             },
                             .@"(" => {
-                                var args = std.ArrayList(Ast.Node).empty;
-                                defer args.deinit(self.arena);
-
-                                var expected_node_kind: enum {
-                                    any,
-                                    string_literal,
-                                    identifier,
-                                } = .any;
-                                parse_arguments: while (true) {
-                                    if (self.peek_token().tag == .@")") {
-                                        _ = self.advance_token();
-                                        // Edge case for zero arguments (x)or trailing comma (which caused another iteration)
-                                        break :parse_arguments;
-                                    }
-                                    const arg: Ast.Node = try self.parse_expression(.{ .min_bp = 0 });
-                                    try args.append(self.arena, arg);
-
-                                    var argument_kind_is_invalid = false;
-                                    switch (expected_node_kind) {
-                                        .any => {}, // Ok, nothing to check
-                                        .string_literal => switch (arg.data) {
-                                            .string_literal => {}, // Ok
-                                            else => argument_kind_is_invalid = true,
-                                        },
-                                        .identifier => switch (arg.data) {
-                                            .identifier => {}, // Ok
-                                            else => argument_kind_is_invalid = true,
-                                        },
-                                    }
-                                    if (argument_kind_is_invalid) {
-                                        const unexpected = self.get_token(arg.span.start);
-                                        self.reporter.err(.loc(unexpected.loc), "Unexpected token '{t}' while parsing arguments of a function call, expected either a ',' or ')'.", .{unexpected.tag});
-                                        return Reported.already_reported;
-                                    }
-                                    var expects_comma = false;
-                                    switch (arg.data) {
-                                        .identifier => expected_node_kind = .string_literal,
-                                        .string_literal => expected_node_kind = .identifier,
-                                        else => expects_comma = true,
-                                    }
-
-                                    switch (self.peek_token().tag) {
-                                        .@"," => {
-                                            _ = self.advance_token();
-                                            expected_node_kind = .any;
-                                            continue :parse_arguments;
-                                        },
-                                        .@")" => {
-                                            _ = self.advance_token();
-                                            break :parse_arguments;
-                                        },
-                                        else => {
-                                            if (!expects_comma) continue :parse_arguments;
-                                            const unexpected = self.peek_token();
-                                            self.reporter.err(.loc(unexpected.loc), "Unexpected token '{t}' while parsing arguments of a function call, expected either a ',' or ')'.", .{unexpected.tag});
-                                            return Reported.already_reported;
-                                        },
-                                    }
-                                }
-
-                                const finalized_args = try args.toOwnedSlice(self.arena);
+                                self.unget_token();
+                                const args = try self.parse_function_call_arguments_in_parentheses();
                                 const closing_parenthesis = self.previous_token();
 
                                 break :new_lhs Ast.Node.init(
                                     span_surrounding(lhs, closing_parenthesis),
-                                    .{ .function_call = .{ .function = try self.box(lhs), .args = finalized_args } },
+                                    .{ .function_call = .{ .function = try self.box(lhs), .args = args } },
                                 );
                             },
                             inline else => |invalid| @compileError("Unexpected token tag: " ++ @tagName(invalid)),
@@ -2190,6 +2174,80 @@ pub const Parser = struct {
             .@"^" => .{ .left = 90 },
             else => null,
         };
+    }
+
+    /// ```
+    ///     '('  Expr ',' Expr ',' Expr ',' Expr ',' Expr ',' Expr ','?  ')'
+    ///          ~~~~~~~~
+    ///             ↑ can repeat any number of times (even zero)
+    ///
+    ///         or
+    ///
+    ///
+    /// ```
+    fn parse_function_call_arguments_in_parentheses(self: *Parser) InnerError![]Ast.Node {
+        _ = try self.advance_token_expect(.@"(");
+
+        var args = std.ArrayList(Ast.Node).empty;
+
+        var expected_node_kind: enum {
+            any,
+            string_literal,
+            identifier,
+        } = .any;
+        parse_arguments: while (true) {
+            if (self.peek_token().tag == .@")") {
+                _ = self.advance_token();
+                // Edge case for zero arguments (x)or trailing comma (which caused another iteration)
+                break :parse_arguments;
+            }
+            const arg: Ast.Node = try self.parse_expression(.{ .min_bp = 0 });
+            try args.append(self.arena, arg);
+
+            var argument_kind_is_invalid = false;
+            switch (expected_node_kind) {
+                .any => {}, // Ok, nothing to check
+                .string_literal => switch (arg.data) {
+                    .string_literal => {}, // Ok
+                    else => argument_kind_is_invalid = true,
+                },
+                .identifier => switch (arg.data) {
+                    .identifier => {}, // Ok
+                    else => argument_kind_is_invalid = true,
+                },
+            }
+            if (argument_kind_is_invalid) {
+                const unexpected = self.get_token(arg.span.start);
+                self.reporter.err(.loc(unexpected.loc), "Unexpected token '{t}' while parsing arguments of a function call, expected either a ',' or ')'.", .{unexpected.tag});
+                return Reported.already_reported;
+            }
+            var expects_comma = false;
+            switch (arg.data) {
+                .identifier => expected_node_kind = .string_literal,
+                .string_literal => expected_node_kind = .identifier,
+                else => expects_comma = true,
+            }
+
+            switch (self.peek_token().tag) {
+                .@"," => {
+                    _ = self.advance_token();
+                    expected_node_kind = .any;
+                    continue :parse_arguments;
+                },
+                .@")" => {
+                    _ = self.advance_token();
+                    break :parse_arguments;
+                },
+                else => {
+                    if (!expects_comma) continue :parse_arguments;
+                    const unexpected = self.peek_token();
+                    self.reporter.err(.loc(unexpected.loc), "Unexpected token '{t}' while parsing arguments of a function call, expected either a ',' or ')'.", .{unexpected.tag});
+                    return Reported.already_reported;
+                },
+            }
+        }
+
+        return args.items;
     }
 
     fn try_matching_tokens(self: *Parser, expected_tags: []const Token.Tag) bool {

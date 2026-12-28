@@ -1,0 +1,8 @@
+
+main :: fn() {
+    @println("Hello from REE!");
+    x := @someIntrinsic(10, 20, 30);
+    s :: @size_of(@TypeOf(x));
+}
+
+
