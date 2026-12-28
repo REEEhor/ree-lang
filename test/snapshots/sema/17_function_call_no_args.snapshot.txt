@@ -3,9 +3,10 @@
 └─init: [2:14-4:1][fn @getNumber() i64|fn @getNumber] function_literal
         ├─header: [2:14-2:21] function_header 0 params
         │         └─return_type: [2:19-2:21][type|i64] identifier 'i64' [type|i64|builtin]
-        └─body: [2:23-4:1][void] block with 1 statement:
-                └─0: [3:5-3:13][never] return_statement
-                     └─expr: [3:12-3:13][i64|10] integer_literal '10'
+        └─body: [2:23-4:1][i64] implicit_coersion(from_never)
+                └─of: [2:23-4:1][never] block with 1 statement:
+                      └─0: [3:5-3:13][never] return_statement
+                           └─expr: [3:12-3:13][i64|10] integer_literal '10'
 [6:1-8:1][void] declaration(compiletime) of 'main' [fn @main() void|fn @main|val]
 ├─type: (not specified)
 └─init: [6:9-8:1][fn @main() void|fn @main] function_literal

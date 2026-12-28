@@ -80,6 +80,27 @@ pub const Type = union(enum(u8)) {
             };
         }
     };
+
+    pub fn size(typ: *Type) u64 {
+        return switch (typ.*) {
+            .i64 => 8,
+            .bool => 8, // Yuck, but what can you do in a toy-compiler :^)
+
+            .pointer,
+            .function_pointer,
+            => 8,
+
+            .slice => 16,
+
+            .@"struct" => @panic("TODO: Figure out the size of structs"),
+
+            .void => 0,
+            .null => 0,
+            .type => 0,
+            .never => 0,
+            .function => 0,
+        };
+    }
 };
 
 pub const FnHeader = struct {
@@ -447,6 +468,12 @@ pub const Sema = struct {
 
         try sema.analyze(assignment.src);
         try sema.coerce(&assignment.src, assignment.dest.type.?);
+
+        annotate(node, .{
+            .type = sema.type_id(.void),
+            .value_kind = .non_lvalue,
+            .comptime_value = null,
+        });
     }
 
     fn analyze_parenthesis(sema: *Sema, node: *Ast.Node) InnerError!void {
@@ -465,6 +492,7 @@ pub const Sema = struct {
 
         var value_kind: ValueKind = .non_lvalue;
         var comptime_value: ?ComptimeValue = null;
+        var result_type: *Type = sema.type_id(.void);
 
         if (if_info.else_value) |*else_value| {
             try sema.analyze(else_value.*);
@@ -479,6 +507,8 @@ pub const Sema = struct {
 
             sema.coerce(else_value, coersion_target_type) catch @panic("This coersion should always succeed");
             sema.coerce(&if_info.then_value, coersion_target_type) catch @panic("This coersion should always succeed");
+
+            result_type = coersion_target_type;
 
             if (if_info.then_value.value_kind == .lvalue and else_value.*.value_kind == .lvalue) {
                 value_kind = .lvalue;
@@ -498,7 +528,7 @@ pub const Sema = struct {
         }
 
         annotate(node, .{
-            .type = if_info.then_value.type.?,
+            .type = result_type,
             .value_kind = value_kind,
             .comptime_value = comptime_value,
         });
@@ -802,19 +832,25 @@ pub const Sema = struct {
             try sema.analyze(statement);
         }
 
-        var annotation = AnnotateOptions{
-            .type = sema.type_id(.void),
-            .value_kind = .non_lvalue,
-            .comptime_value = null,
-        };
         if (block.value_statement()) |value_node| {
-            annotation = .{
+            annotate(node, .{
                 .type = value_node.type.?,
                 .value_kind = .non_lvalue,
                 .comptime_value = value_node.comptime_value,
-            };
+            });
+        } else if (block.statements.len >= 1 and block.statements[block.statements.len - 1].type.?.* == .never) {
+            annotate(node, .{
+                .type = sema.type_id(.never),
+                .value_kind = .lvalue,
+                .comptime_value = null,
+            });
+        } else {
+            annotate(node, .{
+                .type = sema.type_id(.void),
+                .value_kind = .non_lvalue,
+                .comptime_value = null,
+            });
         }
-        annotate(node, annotation);
     }
 
     fn analyze_function_literal(
@@ -872,7 +908,10 @@ pub const Sema = struct {
         {
             const previous_fn_header = sema.current_fn_header;
             sema.current_fn_header = function_literal.header;
+
             try sema.analyze(function_literal.body);
+            try sema.coerce(&function_literal.body, return_type);
+
             sema.current_fn_header = previous_fn_header;
         }
 

@@ -1,10 +1,4 @@
 
-    main :: fn() do println("Hello REE :D")
-
-
-    lol :: fn() {
-        if x do do_something() else y
-
-    }
+    main :: fn() {}
 
 

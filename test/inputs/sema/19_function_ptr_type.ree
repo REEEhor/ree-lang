@@ -9,7 +9,7 @@ fun3: fn(i64) void : fun2;
 fun4: fn(b: BoolPtr) : fn(b: BoolPtr) void {};
 fun5: fn(BoolPtr) : fun4;
 
-fun6 :: fn(c: i64) ^i64 {};
+fun6 :: fn(c: i64) ^i64 do ^c;
 fun7: fn(d: ((i64))) (((^i64))) : fun6;
 
 main :: fn() {};

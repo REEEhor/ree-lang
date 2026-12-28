@@ -10,9 +10,10 @@
  [^i64|param]        │         │         └─type: [2:39-2:42][type|^i64] pointer_to
         │         │                 └─to: [2:40-2:42][type|i64] identifier 'i64' [type|i64|builtin]
         │         └─return_type: [2:45-2:47][type|i64] identifier 'i64' [type|i64|builtin]
-        └─body: [2:49-4:1][void] block with 1 statement:
-                └─0: [3:5-3:13][never] return_statement
-                     └─expr: [3:12-3:13][i64|10] integer_literal '10'
+        └─body: [2:49-4:1][i64] implicit_coersion(from_never)
+                └─of: [2:49-4:1][never] block with 1 statement:
+                      └─0: [3:5-3:13][never] return_statement
+                           └─expr: [3:12-3:13][i64|10] integer_literal '10'
 [6:1-8:1][void] declaration(compiletime) of 'main' [fn @main() void|fn @main|val]
 ├─type: (not specified)
 └─init: [6:9-8:1][fn @main() void|fn @main] function_literal

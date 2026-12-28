@@ -54,6 +54,7 @@ fn abc():
     store 10 into $a
     store 20 into $b
     store 30 into $c
+    ret
 
 fn def():
   slots:
@@ -64,9 +65,11 @@ fn def():
     store 40 into $d
     store 50 into $e
     store 60 into $f
+    ret
 
 fn main():
   slots:
     $x: size 8, align 8
   main.entry:
     store 70 into $x
+    ret

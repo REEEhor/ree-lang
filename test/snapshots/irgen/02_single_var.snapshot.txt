@@ -20,3 +20,4 @@ fn main():
     $x: size 8, align 8
   main.entry:
     store 10 into $x
+    ret

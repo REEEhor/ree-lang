@@ -3,18 +3,20 @@
 └─init: [2:16-5:1][fn @returnsVoid() void|fn @returnsVoid] function_literal
         ├─header: [2:16-2:25] function_header 0 params
         │         └─return_type: [2:22-2:25][type|void] identifier 'void' [type|void|builtin]
-        └─body: [2:27-5:1][void] block with 2 statements:
-                ├─0: [3:5-3:10][never] return_statement
-                └─1: [4:5-4:13][never] return_statement
-                     └─expr: [4:12-4:13][void] block with 0 statements
+        └─body: [2:27-5:1][void] implicit_coersion(from_never)
+                └─of: [2:27-5:1][never] block with 2 statements:
+                      ├─0: [3:5-3:10][never] return_statement
+                      └─1: [4:5-4:13][never] return_statement
+                           └─expr: [4:12-4:13][void] block with 0 statements
 [7:1-9:1][void] declaration(compiletime) of 'returnsI64' [fn @returnsI64() i64|fn @returnsI64|val]
 ├─type: (not specified)
 └─init: [7:15-9:1][fn @returnsI64() i64|fn @returnsI64] function_literal
         ├─header: [7:15-7:22] function_header 0 params
         │         └─return_type: [7:20-7:22][type|i64] identifier 'i64' [type|i64|builtin]
-        └─body: [7:24-9:1][void] block with 1 statement:
-                └─0: [8:5-8:13][never] return_statement
-                     └─expr: [8:12-8:13][i64|10] integer_literal '10'
+        └─body: [7:24-9:1][i64] implicit_coersion(from_never)
+                └─of: [7:24-9:1][never] block with 1 statement:
+                      └─0: [8:5-8:13][never] return_statement
+                           └─expr: [8:12-8:13][i64|10] integer_literal '10'
 [11:1-13:1][void] declaration(compiletime) of 'returnAsExpression' [fn @returnAsExpression() void|fn @returnAsExpression|val]
 ├─type: (not specified)
 └─init: [11:23-13:1][fn @returnAsExpression() void|fn @returnAsExpression] function_literal

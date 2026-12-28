@@ -640,6 +640,14 @@ pub const Ast = struct {
             assert(block.statements.len > 0);
             return &block.statements[block.statements.len - 1];
         }
+        pub fn non_value_statements(block: Block) []Node {
+            var end_index: usize = block.statements.len;
+            if (block.is_last_statement_value_of_block) {
+                assert(block.statements.len > 0);
+                end_index -= 1;
+            }
+            return block.statements[0..end_index];
+        }
     };
 
     pub const Parameter = struct {

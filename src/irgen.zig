@@ -11,6 +11,7 @@ const Reporter = ree.frontend.Reporter;
 
 const Sema = ree.sema.Sema;
 const oom_panic = ree.sema.oom_panic;
+const Type = ree.sema.Type;
 
 pub const IrGen = struct {
     arena: std.mem.Allocator,
@@ -32,7 +33,27 @@ pub const IrGen = struct {
         };
     }
 
-    pub const InnerError = error{ already_reported, TODO };
+    const InnerError = error{ already_reported, TODO };
+
+    const LoweredExpr = union(enum) {
+        value: Ir.Value,
+        /// In case the of the lowered expression is zero-sized.
+        /// This includes the types `void`, `struct {}`, `[0]T`, `struct { only zero sized fields }`.
+        zero_sized,
+
+        pub fn from(ir_value: Ir.Value) LoweredExpr {
+            return .{ .value = ir_value };
+        }
+        pub fn int_constant(value: i64) LoweredExpr {
+            return .from((Ir.Value.from(value)));
+        }
+        pub fn get_value(lowered_expr: LoweredExpr) ?Ir.Value {
+            return switch (lowered_expr) {
+                .value => |value| value,
+                .zero_sized => null,
+            };
+        }
+    };
 
     fn do_lowering_inner(irgen: *IrGen) InnerError!void {
         const root = &irgen.ast.root.data.root;
@@ -151,28 +172,21 @@ pub const IrGen = struct {
         irgen.current_basic_block = irgen.current_function.basic_blocks.items[0];
         irgen.next_instruction_index = 0;
 
-        if (function_body.data != .block) {
-            return irgen.todo(function_body, "Compile functions which have non-block bodies.", .{});
-        }
-
-        for (function_body.data.block.statements) |*statement| {
-            try irgen.lower_statement(statement);
+        const body = try irgen.lower_expression(function_body) orelse return;
+        switch (body) {
+            .value => |ir_value| irgen.emit_instruction(.{ .ret = .{ .return_value = ir_value } }),
+            .zero_sized => irgen.emit_instruction(.{ .ret = .{ .return_value = null } }),
         }
     }
 
-    fn lower_statement(irgen: *IrGen, node: *Ast.Node) InnerError!void {
-        switch (node.data) {
-            .declaration => try irgen.lower_declaration(node),
-            .assignment => try irgen.lower_assignment(node),
-            else => return irgen.todo(node, "Implement lowering of the '{t}' AST node", .{node.data}),
-        }
-    }
-
-    fn lower_assignment(irgen: *IrGen, node: *Ast.Node) InnerError!void {
+    fn lower_assignment(irgen: *IrGen, node: *Ast.Node) InnerError!?LoweredExpr {
         const assignment = node.data.assignment;
         const destination: Ir.Value = try irgen.lower_lvalue(assignment.dest);
-        const source: Ir.Value = try irgen.lower_expression(assignment.src);
-        irgen.emit_instruction(.{ .store = .{ .destination = destination, .value = source } });
+        const source: LoweredExpr = try irgen.lower_expression(assignment.src) orelse return null;
+        irgen.write(.{ .destination = destination, .value = source, .typ = assignment.src.type.? });
+
+        assert(node.type.?.* == .void);
+        return .zero_sized;
     }
 
     fn lower_lvalue(irgen: *IrGen, node: *Ast.Node) InnerError!Ir.Value {
@@ -185,7 +199,7 @@ pub const IrGen = struct {
         }
     }
 
-    fn lower_declaration(irgen: *IrGen, node: *Ast.Node) InnerError!void {
+    fn lower_declaration(irgen: *IrGen, node: *Ast.Node) InnerError!?LoweredExpr {
         const declaration = node.data.declaration;
 
         if (declaration.kind == .compiletime) {
@@ -205,19 +219,32 @@ pub const IrGen = struct {
         declaration.symbol_data.?.ir_value = slot.as_value();
 
         if (declaration.inital_value) |initial_value_node| {
-            const initial_value: Ir.Value = try irgen.lower_expression(initial_value_node);
-            irgen.emit_instruction(.{ .store = .{ .destination = .from(slot), .value = initial_value } });
+            const initial_value = try irgen.lower_expression(initial_value_node) orelse return null;
+            irgen.write(.{
+                .destination = slot.as_value(),
+                .value = initial_value,
+                .typ = initial_value_node.type.?,
+            });
         }
+
+        assert(node.type.?.* == .void);
+        return .zero_sized;
     }
 
-    fn lower_expression(irgen: *IrGen, node: *Ast.Node) InnerError!Ir.Value {
+    /// Lowers the `node` into the IR and returns the value representing the `node`'s result.
+    ///
+    /// If a `null` is returned, it means the value gets never constructed in the control-flow.
+    /// This happens when the expression has the type `never` (such as a `return` or a `break` expression).
+    fn lower_expression(irgen: *IrGen, node: *Ast.Node) InnerError!?LoweredExpr {
         if (node.comptime_value) |comptime_value| {
             switch (comptime_value) {
-                .integer => |integer| return Ir.Value{ .int_constant = integer },
-                .boolean => |boolean| return Ir.Value{ .int_constant = @intFromBool(boolean) },
-                .type => @panic("unreachable"),
-                .function => @panic("unreachable"),
-                .void => @panic("unreachable"),
+                .integer => |integer| return .int_constant(integer),
+                .boolean => |boolean| return .int_constant(@intFromBool(boolean)),
+
+                .type,
+                .function,
+                .void,
+                => return .zero_sized,
             }
         }
 
@@ -226,8 +253,12 @@ pub const IrGen = struct {
             .string_literal => irgen.todo(node, "Lowering of string_literal node (will be an array presumably)", .{}),
             .function_literal => irgen.report_internal_err(node, "Function literal has a comptime known value", .{}),
             .struct_literal => irgen.todo(node, "Lowering of struct_literals", .{}),
-            .identifier => irgen.lower_identifier_expression(node),
+            .identifier => irgen.lower_identifier(node),
             .binary_op => irgen.lower_binary_op_expression(node),
+            .implicit_coersion => irgen.lower_implicit_coersion(node),
+            .block => irgen.lower_block(node),
+            .declaration => irgen.lower_declaration(node),
+            .assignment => irgen.lower_assignment(node),
             .unary_op,
             .function_call,
             .parentheses,
@@ -236,23 +267,55 @@ pub const IrGen = struct {
             .deref,
             .return_statement,
             .pointer_to,
-            .implicit_coersion,
             => irgen.todo(node, "Lowering of the expression of kind '{t}'", .{node.data}),
             else => irgen.report_internal_err(node, "Tried to lower '{t}' (not an expression) as an expreesion.", .{node.data}),
         };
     }
 
-    fn lower_identifier_expression(irgen: *IrGen, node: *Ast.Node) InnerError!Ir.Value {
-        const identifier = node.data.identifier;
-        const result_register = irgen.new_register();
-        irgen.emit_instruction(.{ .load = .{ .result = result_register, .address = identifier.symbol_data.?.ir_value } });
-        return result_register.as_value();
+    fn lower_block(irgen: *IrGen, node: *Ast.Node) InnerError!?LoweredExpr {
+        const block = &node.data.block;
+
+        var ended_in_the_middle_of_the_block = false;
+
+        for (block.non_value_statements()) |*statement| {
+            const result_value: ?LoweredExpr = try irgen.lower_expression(statement);
+            if (result_value == null) {
+                ended_in_the_middle_of_the_block = true;
+                break;
+            }
+        }
+
+        if (ended_in_the_middle_of_the_block) return null;
+
+        if (block.value_statement()) |value_statement| {
+            return try irgen.lower_expression(value_statement);
+        } else {
+            assert(node.type.?.* == .void);
+            return .zero_sized;
+        }
     }
 
-    fn lower_binary_op_expression(irgen: *IrGen, node: *Ast.Node) InnerError!Ir.Value {
+    fn lower_implicit_coersion(irgen: *IrGen, node: *Ast.Node) InnerError!?LoweredExpr {
+        const implicit_coersion = node.data.implicit_coersion;
+        return switch (implicit_coersion.coersion) {
+            .from_never => {
+                const result = try irgen.lower_expression(implicit_coersion.from_expr);
+                assert(result == null);
+                return null;
+            },
+            .fn_to_fn_pointer => return irgen.todo(node, "Lower implicit coersion from fn to a fn pointer.", .{}),
+        };
+    }
+
+    fn lower_identifier(irgen: *IrGen, node: *Ast.Node) InnerError!?LoweredExpr {
+        const identifier = node.data.identifier;
+        return irgen.read(identifier.symbol_data.?.ir_value, node.type.?);
+    }
+
+    fn lower_binary_op_expression(irgen: *IrGen, node: *Ast.Node) InnerError!?LoweredExpr {
         const binary_op = node.data.binary_op;
-        const lhs = try irgen.lower_expression(binary_op.lhs);
-        const rhs = try irgen.lower_expression(binary_op.rhs);
+        const lhs = try irgen.lower_expression(binary_op.lhs) orelse return null;
+        const rhs = try irgen.lower_expression(binary_op.rhs) orelse return null;
         switch (binary_op.kind) {
             inline //
             .add,
@@ -268,11 +331,11 @@ pub const IrGen = struct {
                 const result_register = irgen.new_register();
                 irgen.emit_instruction(.{ .binary_op = .{
                     .kind = op_kind,
-                    .lhs = lhs,
-                    .rhs = rhs,
+                    .lhs = lhs.value,
+                    .rhs = rhs.value,
                     .result = result_register,
                 } });
-                return result_register.as_value();
+                return result_register.as_lowered_expr();
             },
 
             .cmp_lt,
@@ -293,6 +356,19 @@ pub const IrGen = struct {
     fn new_register(irgen: *IrGen) Ir.Register {
         irgen.next_register_index += 1;
         return .{ .index = irgen.next_register_index - 1 };
+    }
+
+    fn read(irgen: *IrGen, address: Ir.Value, typ: *Type) LoweredExpr {
+        if (typ.size() == 0) return .zero_sized;
+        const result_register = irgen.new_register();
+        irgen.emit_instruction(.{ .load = .{ .result = result_register, .address = address } });
+        return result_register.as_lowered_expr();
+    }
+
+    fn write(irgen: *IrGen, options: struct { destination: Ir.Value, value: LoweredExpr, typ: *Type }) void {
+        if (options.typ.size() == 0) return;
+        assert(options.value == .value);
+        irgen.emit_instruction(.{ .store = .{ .value = options.value.value, .destination = options.destination } });
     }
 
     fn emit_instruction(irgen: *IrGen, instruction: Ir.Instruction) void {
@@ -372,10 +448,6 @@ pub const IrGen = struct {
         }
         array_list.append(irgen.arena, to_append) catch |oom| oom_panic(oom);
     }
-
-    // fn lower_lvalue(ir_gen: *IrGen, node: *Ast.Node) InnerError!Ir.Value {
-    //     //
-    // }
 };
 
 pub const Ir = struct {
@@ -398,6 +470,11 @@ pub const Ir = struct {
         store: Store,
         load: Load,
         binary_op: BinaryOp,
+        ret: Ret,
+
+        pub const Ret = struct {
+            return_value: ?Ir.Value,
+        };
 
         pub const Store = struct {
             destination: Value,
@@ -449,12 +526,18 @@ pub const Ir = struct {
         pub fn as_value(slot_ptr: *Slot) Ir.Value {
             return .from(slot_ptr);
         }
+        pub fn as_lowered_expr(slot_ptr: *Slot) IrGen.LoweredExpr {
+            return .from(.from(slot_ptr));
+        }
     };
 
     pub const Register = packed struct {
         index: u64,
         pub fn as_value(register: Register) Ir.Value {
             return .from(register);
+        }
+        pub fn as_lowered_expr(register: Register) IrGen.LoweredExpr {
+            return .from(.from(register));
         }
         pub fn format(register: Register, w: *std.Io.Writer) std.Io.Writer.Error!void {
             try w.print("Ř{d}", .{register.index});
@@ -510,26 +593,31 @@ pub fn print_ir(ir: Ir, terminal: std.Io.Terminal) !void {
                 switch (instruction.*) {
                     .binary_op => {}, // skip
                     else => {
-                        try out.print("{BOLD}{MAGENTA}{t}{RESET} ", .{instruction.*});
+                        try out.print("{BOLD}{MAGENTA}{t}{RESET}", .{instruction.*});
                     },
                 }
 
                 switch (instruction.*) {
                     .binary_op => |binary_op| {
-                        try out.print("{BOLD}{MAGENTA}{t}{RESET} {f} {f}", .{
+                        try out.print(" {BOLD}{MAGENTA}{t}{RESET} {f} {f}", .{
                             binary_op.kind,
                             fmt_value(binary_op.lhs),
                             fmt_value(binary_op.rhs),
                         });
                     },
                     .store => |store| {
-                        try out.print("{f} {BOLD}{MAGENTA}into{RESET} {f}", .{
+                        try out.print(" {f} {BOLD}{MAGENTA}into{RESET} {f}", .{
                             fmt_value(store.value),
                             fmt_value(store.destination),
                         });
                     },
                     .load => |load| {
-                        try out.print("{f}", .{fmt_value(load.address)});
+                        try out.print(" {f}", .{fmt_value(load.address)});
+                    },
+                    .ret => |ret| {
+                        if (ret.return_value) |return_value| {
+                            try out.print(" {f}", .{fmt_value(return_value)});
+                        }
                     },
                 }
 
@@ -538,6 +626,8 @@ pub fn print_ir(ir: Ir, terminal: std.Io.Terminal) !void {
             }
         }
     }
+
+    try out.writer.flush();
 }
 
 pub fn fmt_value(value: Ir.Value) FmtValue {

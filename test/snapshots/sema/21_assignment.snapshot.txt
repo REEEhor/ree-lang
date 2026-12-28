@@ -7,6 +7,6 @@
                 ├─0: [3:5-3:15][void] declaration(runtime) of 'x' [i64|var]
                 │    ├─type: [3:8-3:10][type|i64] identifier 'i64' [type|i64|builtin]
                 │    └─init: [3:14-3:15][i64|10] integer_literal '10'
-                └─1: [4:5-4:10] assignment
+                └─1: [4:5-4:10][void] assignment
                      ├─dest: [4:5-4:5][i64] identifier 'x' [i64|var]
                      └─src: [4:9-4:10][i64|20] integer_literal '20'

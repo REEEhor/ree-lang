@@ -35,6 +35,7 @@ fn main():
     store 20 into $y
     r0 = load $x
     r1 = load $y
-    r2 = mul 30 r1
-    r3 = add r0 r2
+    r2 =  mul 30 r1
+    r3 =  add r0 r2
     store r3 into $z
+    ret
