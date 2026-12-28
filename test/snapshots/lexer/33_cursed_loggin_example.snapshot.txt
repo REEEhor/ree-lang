@@ -1,0 +1,38 @@
+37 tokens:
+ 0 token: identifier, loc: .{ .start = 5, .end = 7 }
+ 1 token:     :, loc: .{ .start = 9, .end = 9 }
+ 2 token:     :, loc: .{ .start = 10, .end = 10 }
+ 3 token: kw_fn, loc: .{ .start = 12, .end = 13 }
+ 4 token:     (, loc: .{ .start = 14, .end = 14 }
+ 5 token: identifier, loc: .{ .start = 15, .end = 18 }
+ 6 token:     :, loc: .{ .start = 19, .end = 19 }
+ 7 token: identifier, loc: .{ .start = 21, .end = 24 }
+ 8 token:     ), loc: .{ .start = 25, .end = 25 }
+ 9 token: kw_do, loc: .{ .start = 27, .end = 28 }
+10 token: builtin_identifier, loc: .{ .start = 30, .end = 37 }
+11 token:     (, loc: .{ .start = 38, .end = 38 }
+12 token: string_literal, loc: .{ .start = 48, .end = 51 }
+13 token: identifier, loc: .{ .start = 52, .end = 70 }
+14 token:     (, loc: .{ .start = 71, .end = 71 }
+15 token: identifier, loc: .{ .start = 72, .end = 75 }
+16 token:     ., loc: .{ .start = 76, .end = 76 }
+17 token: identifier, loc: .{ .start = 77, .end = 87 }
+18 token:     ), loc: .{ .start = 88, .end = 88 }
+19 token: string_literal, loc: .{ .start = 89, .end = 95 }
+20 token:     ,, loc: .{ .start = 96, .end = 96 }
+21 token: string_literal, loc: .{ .start = 106, .end = 109 }
+22 token: identifier, loc: .{ .start = 110, .end = 113 }
+23 token:     ., loc: .{ .start = 114, .end = 114 }
+24 token: identifier, loc: .{ .start = 115, .end = 122 }
+25 token: string_literal, loc: .{ .start = 123, .end = 131 }
+26 token:     (, loc: .{ .start = 132, .end = 132 }
+27 token:     -, loc: .{ .start = 133, .end = 133 }
+28 token: integer_literal, loc: .{ .start = 134, .end = 134 }
+29 token:     *, loc: .{ .start = 136, .end = 136 }
+30 token: identifier, loc: .{ .start = 138, .end = 141 }
+31 token:     ., loc: .{ .start = 142, .end = 142 }
+32 token: identifier, loc: .{ .start = 143, .end = 152 }
+33 token:     ), loc: .{ .start = 153, .end = 153 }
+34 token:     ,, loc: .{ .start = 154, .end = 154 }
+35 token:     ), loc: .{ .start = 160, .end = 160 }
+36 token:   eof, loc: .{ .start = 163, .end = 163 }

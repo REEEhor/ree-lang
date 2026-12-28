@@ -2070,8 +2070,16 @@ pub const Parser = struct {
                                     },
                                 }
                             },
+                            // Parse function call
                             .@"(" => {
                                 self.unget_token();
+
+                                if (self.previous_token().tag == .string_literal) {
+                                    // String literals are never callable and we want to be able to separate them
+                                    // in the special REE syntax for function arguments in the form of: `@print("t="temperature"°C")`.
+                                    break :loop;
+                                }
+
                                 const args = try self.parse_function_call_arguments_in_parentheses();
                                 const closing_parenthesis = self.previous_token();
 
@@ -2193,7 +2201,7 @@ pub const Parser = struct {
         var expected_node_kind: enum {
             any,
             string_literal,
-            identifier,
+            simple_expression,
         } = .any;
         parse_arguments: while (true) {
             if (self.peek_token().tag == .@")") {
@@ -2211,8 +2219,13 @@ pub const Parser = struct {
                     .string_literal => {}, // Ok
                     else => argument_kind_is_invalid = true,
                 },
-                .identifier => switch (arg.data) {
-                    .identifier => {}, // Ok
+                .simple_expression => switch (arg.data) {
+                    .identifier, .parentheses, .field_access, .builtin_call => {}, // Ok
+                    .function_call => |fn_call| {
+                        if (fn_call.function.data != .identifier) {
+                            argument_kind_is_invalid = true;
+                        }
+                    },
                     else => argument_kind_is_invalid = true,
                 },
             }
@@ -2223,8 +2236,13 @@ pub const Parser = struct {
             }
             var expects_comma = false;
             switch (arg.data) {
-                .identifier => expected_node_kind = .string_literal,
-                .string_literal => expected_node_kind = .identifier,
+                .identifier,
+                .parentheses,
+                .field_access,
+                .builtin_call,
+                .function_call,
+                => expected_node_kind = .string_literal,
+                .string_literal => expected_node_kind = .simple_expression,
                 else => expects_comma = true,
             }
 

@@ -1,0 +1,24 @@
+[2:5-5:5] declaration(compiletime) of 'log'
+├─type: (not specified)
+└─init: [2:12-5:5] function_literal
+        ├─header: [2:12-2:25] function_header 1 param:
+        │         ├─param0: [2:15-2:24] parameter 'data'
+        │         │         └─type: [2:21-2:24] identifier 'Data'
+        │         └─return_type: implicit void
+        └─body: [2:30-5:5] builtin_call to '@println'
+                ├─arg0: [3:9-3:12] string_literal '"t="'
+                ├─arg1: [3:13-3:49] function_call 1 argument
+                │       ├─fn: [3:13-3:31] identifier 'celsius_from_kelvin'
+                │       └─arg0: [3:33-3:48] field_access of 'temperature'
+                │               └─in: [3:33-3:36] identifier 'data'
+                ├─arg2: [3:50-3:56] string_literal '"°C, "'
+                ├─arg3: [4:9-4:12] string_literal '"v="'
+                ├─arg4: [4:13-4:25] field_access of 'velocity'
+                │       └─in: [4:13-4:16] identifier 'data'
+                ├─arg5: [4:26-4:34] string_literal '"m/s, x="'
+                └─arg6: [4:35-4:56] parentheses
+                        └─in: [4:36-4:55] binary_op(mul)
+                              ├─lhs: [4:36-4:37] unary_op(minus)
+                              │      └─in: [4:37-4:37] integer_literal '1'
+                              └─rhs: [4:41-4:55] field_access of 'negative_x'
+                                     └─in: [4:41-4:44] identifier 'data'
