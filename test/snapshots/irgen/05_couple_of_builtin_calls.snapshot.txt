@@ -1,0 +1,38 @@
+Semantic analysis:
+
+[2:1-6:1][void] declaration(compiletime) of 'main' [fn @main() i64|fn @main|val]
+├─type: (not specified)
+└─init: [2:9-6:1][fn @main() i64|fn @main] function_literal
+        ├─header: [2:9-2:24] function_header 0 params
+        │         └─return_type: [2:14-2:24][type|i64] builtin_call to '@TypeOf'
+        │                        └─arg0: [2:22-2:23][i64|10] integer_literal '10'
+        └─body: [2:26-6:1][i64] implicit_coersion(from_never)
+                └─of: [2:26-6:1][never] block with 3 statements:
+                      ├─0: [3:5-3:24][void] declaration(runtime) of 'x' [i64|var]
+                      │    ├─type: [3:9-3:19][type|i64] builtin_call to '@TypeOf'
+                      │    │       └─arg0: [3:17-3:18][i64|20] integer_literal '20'
+                      │    └─init: [3:23-3:24][i64|40] integer_literal '40'
+                      ├─1: [4:5-4:20][void] builtin_call to '@println'
+                      │    └─arg0: [4:14-4:19][i64] binary_op(add)
+                      │            ├─lhs: [4:14-4:14][i64] identifier 'x' [i64|var]
+                      │            └─rhs: [4:18-4:19][i64|50] integer_literal '50'
+                      └─2: [5:5-5:32][never] builtin_call to '@exit'
+                           └─arg0: [5:11-5:31][i64|8] builtin_call to '@size_of'
+                                   └─arg0: [5:20-5:30][type|i64] builtin_call to '@TypeOf'
+                                           └─arg0: [5:28-5:29][i64|60] integer_literal '60'
+
+
+Lowering to IR:
+
+<IR with 1 function>
+
+fn main():
+  slots:
+    $x: size 8, align 8
+  main.entry:
+    store 40 into $x
+    r0 = load $x
+    r1 =  add r0 50
+    print_int r1
+    print_newline
+    exit 8

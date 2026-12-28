@@ -259,17 +259,79 @@ pub const IrGen = struct {
             .block => irgen.lower_block(node),
             .declaration => irgen.lower_declaration(node),
             .assignment => irgen.lower_assignment(node),
+            .builtin_call => irgen.lower_builtin_call(node),
+            .return_statement => irgen.lower_return_statement(node),
             .unary_op,
             .function_call,
             .parentheses,
             .field_access,
             .@"if",
             .deref,
-            .return_statement,
             .pointer_to,
             => irgen.todo(node, "Lowering of the expression of kind '{t}'", .{node.data}),
             else => irgen.report_internal_err(node, "Tried to lower '{t}' (not an expression) as an expreesion.", .{node.data}),
         };
+    }
+
+    fn lower_return_statement(irgen: *IrGen, node: *Ast.Node) InnerError!?LoweredExpr {
+        const return_statement = node.data.return_statement;
+        if (return_statement.return_value) |return_value_node| {
+            const return_value = try irgen.lower_expression(return_value_node) orelse return null;
+            irgen.emit_instruction(.{ .ret = .{ .return_value = return_value.get_value() orelse null } });
+        } else {
+            irgen.emit_instruction(.{ .ret = .{ .return_value = null } });
+        }
+        return null;
+    }
+
+    fn lower_builtin_call(irgen: *IrGen, node: *Ast.Node) InnerError!?LoweredExpr {
+        const builtin_call = node.data.builtin_call;
+        switch (builtin_call.resolved_sema_function) {
+            .print, .println => |args, tag| {
+                var encountered_never = false;
+                for (args) |*arg| {
+                    const lowered_arg = try irgen.lower_expression(arg) orelse {
+                        encountered_never = true;
+                        break;
+                    };
+                    switch (arg.type.?.*) {
+                        .i64 => irgen.emit_instruction(.{ .print_int = .{ .argument = lowered_arg.value } }),
+                        .never => irgen.report_internal_err(arg, "Unrecheable", .{}),
+                        else => return irgen.todo(arg, "Lowering of printing of expressions of type '{f}'.", .{irgen.sema.fmt_type(arg.type)}),
+                    }
+                }
+                if (tag == .println and !encountered_never) {
+                    irgen.emit_instruction(.print_newline);
+                }
+                if (encountered_never) {
+                    return null;
+                } else {
+                    return .zero_sized;
+                }
+            },
+            .read_char => |arg| {
+                const address = try irgen.lower_expression(arg) orelse return null;
+                const result_register = irgen.new_register();
+                irgen.emit_instruction(.{ .read_char = .{ .result = result_register, .address = address.value } });
+                return result_register.as_lowered_expr();
+            },
+            .TypeOf => {
+                assert(node.comptime_value != null);
+                assert(node.type.?.* == .type);
+                return null;
+            },
+            .size_of => {
+                assert(node.comptime_value != null);
+                assert(node.type.?.* == .i64);
+                return .int_constant(node.comptime_value.?.integer);
+            },
+            .exit => |arg| {
+                const exit_code = try irgen.lower_expression(arg) orelse return null;
+                irgen.emit_instruction(.{ .exit = .{ .exit_code = exit_code.value } });
+                assert(node.type.?.* == .never);
+                return null;
+            },
+        }
     }
 
     fn lower_block(irgen: *IrGen, node: *Ast.Node) InnerError!?LoweredExpr {
@@ -372,6 +434,12 @@ pub const IrGen = struct {
     }
 
     fn emit_instruction(irgen: *IrGen, instruction: Ir.Instruction) void {
+        if (irgen.current_basic_block.instructions.getLastOrNull()) |prev_instruction| {
+            if (prev_instruction.is_terminating()) {
+                irgen.report_internal_err(null, "Tried to generate an instruction after having already generated a terminating instruction.", .{});
+            }
+        }
+
         const boxed_instruction = irgen.arena.create(Ir.Instruction) catch |oom| oom_panic(oom);
         boxed_instruction.* = instruction;
 
@@ -471,6 +539,34 @@ pub const Ir = struct {
         load: Load,
         binary_op: BinaryOp,
         ret: Ret,
+        exit: Exit,
+        print_int: PrintInt,
+        read_char: ReadChar,
+        print_newline,
+
+        pub fn is_terminating(instruction: Instruction) bool {
+            return switch (instruction) {
+                .store,
+                .load,
+                .binary_op,
+                .print_int,
+                .print_newline,
+                .read_char,
+                => false,
+                //
+                .ret,
+                .exit,
+                => true,
+            };
+        }
+
+        pub const PrintInt = struct {
+            argument: Ir.Value,
+        };
+
+        pub const Exit = struct {
+            exit_code: Ir.Value,
+        };
 
         pub const Ret = struct {
             return_value: ?Ir.Value,
@@ -479,6 +575,12 @@ pub const Ir = struct {
         pub const Store = struct {
             destination: Value,
             value: Value,
+        };
+
+        pub const ReadChar = struct {
+            result: Register,
+            /// The adress of 'i64' into which to read the char into.
+            address: Value,
         };
 
         pub const Load = struct {
@@ -583,7 +685,7 @@ pub fn print_ir(ir: Ir, terminal: std.Io.Terminal) !void {
 
                 switch (instruction.*) {
                     inline else => |payload| {
-                        if (@hasField(@TypeOf(payload), "result")) {
+                        if (@TypeOf(payload) != void and @hasField(@TypeOf(payload), "result")) {
                             try out.print("{f}", .{fmt_value(payload.result.as_value())});
                             try out.print(" = ", .{});
                         }
@@ -611,12 +713,40 @@ pub fn print_ir(ir: Ir, terminal: std.Io.Terminal) !void {
                             fmt_value(store.destination),
                         });
                     },
-                    .load => |load| {
-                        try out.print(" {f}", .{fmt_value(load.address)});
-                    },
-                    .ret => |ret| {
-                        if (ret.return_value) |return_value| {
-                            try out.print(" {f}", .{fmt_value(return_value)});
+                    inline else => |maybe_payload, tag| print_payload: {
+                        const MaybePayload = @TypeOf(maybe_payload);
+                        const Payload, const payload = if (@typeInfo(MaybePayload) != .optional)
+                            .{ MaybePayload, maybe_payload }
+                        else
+                            .{ @typeInfo(MaybePayload).optional.child, maybe_payload orelse break :print_payload };
+
+                        switch (@typeInfo(Payload)) {
+                            .void => {},
+                            .@"struct" => |payload_info| {
+                                inline for (payload_info.fields) |field| iteration: {
+                                    if (comptime std.mem.eql(u8, field.name, "result")) break :iteration;
+                                    switch (comptime field.type) {
+                                        ?Ir.Value => {
+                                            const value: Ir.Value = @field(payload, field.name) orelse break :iteration;
+                                            try out.print(" {f}", .{fmt_value(value)});
+                                        },
+                                        Ir.Value => {
+                                            const value: Ir.Value = @field(payload, field.name);
+                                            try out.print(" {f}", .{fmt_value(value)});
+                                        },
+                                        Ir.Register => {
+                                            const value: Ir.Value = (@field(payload, field.name)).as_value();
+                                            try out.print(" {f}", .{fmt_value(value)});
+                                        },
+                                        else => |Unexpected| @compileError(
+                                            "Unexpected type '" ++ @typeName(Unexpected) ++ "' of 'Ir.Instruction." ++ @tagName(tag) ++ "." ++ field.name ++ "'",
+                                        ),
+                                    }
+                                }
+                            },
+                            else => @compileError(
+                                "Unexpected type '" ++ @typeName(Payload) ++ "' in 'Ir.Instruction." ++ @tagName(tag) ++ "'",
+                            ),
                         }
                     },
                 }

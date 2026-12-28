@@ -39,9 +39,9 @@ pub const SymbolManager = struct {
 };
 
 pub const BuiltinFunction = union(enum) {
-    read_char: *Ast.Node,
     print: []Ast.Node,
     println: []Ast.Node,
+    read_char: *Ast.Node,
     TypeOf: *Ast.Node,
     size_of: *Ast.Node,
     exit: *Ast.Node,
@@ -546,7 +546,7 @@ pub const Sema = struct {
                         sema.ast.text_at(arg),
                         sema.fmt_type(arg.type),
                     });
-                    sema.reporter.help(.no_location, "You can wrap the expression into the '@{[typeof]s}' builtin, like this:  @{[sizeof]s}(@{[typeof]s}({[expr]s}))", .{
+                    sema.reporter.help(.no_location, "You can wrap the expression into the '@{[typeof]s}' builtin, like this:  '@{[sizeof]s}(@{[typeof]s}({[expr]s}))'", .{
                         .typeof = @tagName(BuiltinFunction.TypeOf),
                         .sizeof = @tagName(BuiltinFunction.size_of),
                         .expr = sema.ast.text_at(arg),
@@ -556,7 +556,7 @@ pub const Sema = struct {
                 annotate(node, .{
                     .type = sema.type_id(.i64),
                     .value_kind = .non_lvalue,
-                    .comptime_value = .{ .integer = arg.type.?.size() },
+                    .comptime_value = .{ .integer = arg.comptime_value.?.type.size() },
                 });
             },
             .exit => |arg, tag| {

@@ -1604,6 +1604,7 @@ pub const Parser = struct {
         if (self.peek_token().tag == .@"(") expecting_explicit_return_type = true;
         if (self.peek_token().tag == .kw_fn) expecting_explicit_return_type = true;
         if (self.peek_token().tag == .identifier) expecting_explicit_return_type = true;
+        if (self.peek_token().tag == .builtin_identifier) expecting_explicit_return_type = true;
 
         if (expecting_explicit_return_type) {
             const was_parsing_return_type = self.is_parsing_return_type;
