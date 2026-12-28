@@ -183,7 +183,7 @@ pub const IrGen = struct {
         const assignment = node.data.assignment;
         const destination: Ir.Value = try irgen.lower_lvalue(assignment.dest);
         const source: LoweredExpr = try irgen.lower_expression(assignment.src) orelse return null;
-        irgen.write(.{ .destination = destination, .value = source, .typ = assignment.src.type.? });
+        irgen.emit_write_operation(.{ .destination = destination, .value = source, .typ = assignment.src.type.? });
 
         assert(node.type.?.* == .void);
         return .zero_sized;
@@ -220,7 +220,7 @@ pub const IrGen = struct {
 
         if (declaration.inital_value) |initial_value_node| {
             const initial_value = try irgen.lower_expression(initial_value_node) orelse return null;
-            irgen.write(.{
+            irgen.emit_write_operation(.{
                 .destination = slot.as_value(),
                 .value = initial_value,
                 .typ = initial_value_node.type.?,
@@ -309,7 +309,7 @@ pub const IrGen = struct {
 
     fn lower_identifier(irgen: *IrGen, node: *Ast.Node) InnerError!?LoweredExpr {
         const identifier = node.data.identifier;
-        return irgen.read(identifier.symbol_data.?.ir_value, node.type.?);
+        return irgen.emit_read_operation(identifier.symbol_data.?.ir_value, node.type.?);
     }
 
     fn lower_binary_op_expression(irgen: *IrGen, node: *Ast.Node) InnerError!?LoweredExpr {
@@ -358,14 +358,14 @@ pub const IrGen = struct {
         return .{ .index = irgen.next_register_index - 1 };
     }
 
-    fn read(irgen: *IrGen, address: Ir.Value, typ: *Type) LoweredExpr {
+    fn emit_read_operation(irgen: *IrGen, address: Ir.Value, typ: *Type) LoweredExpr {
         if (typ.size() == 0) return .zero_sized;
         const result_register = irgen.new_register();
         irgen.emit_instruction(.{ .load = .{ .result = result_register, .address = address } });
         return result_register.as_lowered_expr();
     }
 
-    fn write(irgen: *IrGen, options: struct { destination: Ir.Value, value: LoweredExpr, typ: *Type }) void {
+    fn emit_write_operation(irgen: *IrGen, options: struct { destination: Ir.Value, value: LoweredExpr, typ: *Type }) void {
         if (options.typ.size() == 0) return;
         assert(options.value == .value);
         irgen.emit_instruction(.{ .store = .{ .value = options.value.value, .destination = options.destination } });
