@@ -1,9 +1,4 @@
 
     main :: fn() do @println("Hello REE!")
 
-    log :: fn(data: Data) do @println(
-        "t="celsius_from_kelvin(data.temperature)"°C",
-        "v="(data.velocity * 10)"m/s",
-    )
-
 

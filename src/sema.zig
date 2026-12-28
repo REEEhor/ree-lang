@@ -38,6 +38,20 @@ pub const SymbolManager = struct {
     }
 };
 
+pub const BuiltinFunction = union(enum) {
+    read_char: *Ast.Node,
+    print: []Ast.Node,
+    println: []Ast.Node,
+    TypeOf: *Ast.Node,
+    size_of: *Ast.Node,
+    exit: *Ast.Node,
+
+    pub const Tag = std.meta.Tag(BuiltinFunction);
+    pub fn tag(builtin_function: BuiltinFunction) Tag {
+        return std.meta.activeTag(builtin_function);
+    }
+};
+
 pub const Type = union(enum(u8)) {
     i64,
     bool,
@@ -81,7 +95,7 @@ pub const Type = union(enum(u8)) {
         }
     };
 
-    pub fn size(typ: *Type) u64 {
+    pub fn size(typ: *Type) i64 {
         return switch (typ.*) {
             .i64 => 8,
             .bool => 8, // Yuck, but what can you do in a toy-compiler :^)
@@ -426,6 +440,7 @@ pub const Sema = struct {
             // .deref => TODO,
             .return_statement => sema.analyze_return_statement(node),
             .pointer_to => sema.analyze_pointer_to(node),
+            .builtin_call => sema.analyze_builtin_call(node),
 
             // === Statements ===
             .declaration => sema.analyze_declaration(node),
@@ -449,6 +464,116 @@ pub const Sema = struct {
                 return InnerError.already_reported;
             },
         };
+    }
+
+    fn analyze_builtin_call(sema: *Sema, node: *Ast.Node) InnerError!void {
+        const builtin_call = &node.data.builtin_call;
+
+        const builtin_name: []const u8 = sema.ast.text_at(builtin_call.builtin_identifier);
+        assert(builtin_name.len >= 2);
+        assert(builtin_name[0] == '@');
+
+        var maybe_builtin_function: ?BuiltinFunction = null;
+
+        const fields = @typeInfo(BuiltinFunction).@"union".fields;
+        inline for (fields) |field| {
+            if (str_eq(builtin_name[1..], field.name)) {
+                switch (field.type) {
+                    *Ast.Node => {
+                        if (builtin_call.args.len != 1) {
+                            sema.reporter.err(sema.loc_of(node), "The builtin '@{s}' expects a single argument, but got {d} arguments.", .{ builtin_name, builtin_call.args.len });
+                            return InnerError.already_reported;
+                        }
+                        maybe_builtin_function = @unionInit(BuiltinFunction, field.name, &builtin_call.args[0]);
+                    },
+                    []Ast.Node => maybe_builtin_function = @unionInit(BuiltinFunction, field.name, builtin_call.args),
+                    else => @compileError("Unexpected type '" ++ @typeName(field.type) ++ "'"),
+                }
+            }
+        }
+
+        const builtin_function = maybe_builtin_function orelse {
+            sema.reporter.err(sema.loc_of(node), "Unknown builtin '@{s}'.", .{builtin_name});
+            comptime var all_builtins_str: []const u8 = "";
+            comptime for (std.meta.fieldNames(BuiltinFunction), 0..) |name, idx| {
+                if (idx != 0) all_builtins_str = all_builtins_str ++ ", ";
+                all_builtins_str = all_builtins_str ++ "@" ++ name;
+            };
+            sema.reporter.help(.no_location, "Available builtins are: {s}", .{all_builtins_str});
+            return InnerError.already_reported;
+        };
+
+        builtin_call.resolved_sema_function = builtin_function;
+
+        switch (builtin_function) {
+            .print, .println => |args| {
+                var encountered_never = false;
+                for (args) |*arg| {
+                    try sema.analyze(arg);
+                    if (arg.type.?.* == .never) encountered_never = true;
+                }
+                annotate(node, .{
+                    .type = sema.type_id(if (encountered_never) .never else .void),
+                    .value_kind = .non_lvalue,
+                    .comptime_value = null,
+                });
+            },
+            .read_char => |arg, tag| {
+                try sema.analyze(arg);
+                if (arg.type != sema.type_id(.{ .pointer = .{ .child = sema.type_id(.i64) } })) {
+                    sema.reporter.err(sema.loc_of(arg), "The builtin '@{t}' takes in a '^i64', got '{f}'", .{ tag, sema.fmt_type(arg.type) });
+                    return InnerError.already_reported;
+                }
+                annotate(node, .{
+                    .type = sema.type_id(.bool),
+                    .value_kind = .non_lvalue,
+                    .comptime_value = null,
+                });
+            },
+            .TypeOf => |arg| {
+                try sema.analyze(arg);
+                annotate(node, .{
+                    .type = sema.type_id(.type),
+                    .value_kind = .non_lvalue,
+                    .comptime_value = .{ .type = arg.type.? },
+                });
+            },
+            .size_of => |arg, tag| {
+                try sema.analyze(arg);
+                if (arg.type != sema.type_id(.type)) {
+                    sema.reporter.err(sema.loc_of(arg), "The builtin '@{t}' takes in an expression of type 'type', the expression '{s}' has the type '{f}'", .{
+                        tag,
+                        sema.ast.text_at(arg),
+                        sema.fmt_type(arg.type),
+                    });
+                    sema.reporter.help(.no_location, "You can wrap the expression into the '@{[typeof]s}' builtin, like this:  @{[sizeof]s}(@{[typeof]s}({[expr]s}))", .{
+                        .typeof = @tagName(BuiltinFunction.TypeOf),
+                        .sizeof = @tagName(BuiltinFunction.size_of),
+                        .expr = sema.ast.text_at(arg),
+                    });
+                    return InnerError.already_reported;
+                }
+                annotate(node, .{
+                    .type = sema.type_id(.i64),
+                    .value_kind = .non_lvalue,
+                    .comptime_value = .{ .integer = arg.type.?.size() },
+                });
+            },
+            .exit => |arg, tag| {
+                try sema.analyze(arg);
+                if (arg.type != sema.type_id(.i64)) {
+                    sema.reporter.err(sema.loc_of(arg), "The builtin '@{t}' takes in 'i64', but got '{f}'", .{ tag, sema.fmt_type(arg.type) });
+                    return InnerError.already_reported;
+                }
+                annotate(node, .{
+                    .type = sema.type_id(.never),
+                    .value_kind = .lvalue,
+                    .comptime_value = null, // Yup, this definitelly does not have comptime value, the side-effect of '@exit(..)' is a pretty big one xd
+                });
+            },
+        }
+
+        assert(node.type != null); // The builtin call has been analyzed and anotated.
     }
 
     fn analyze_assignment(sema: *Sema, node: *Ast.Node) InnerError!void {
@@ -1714,6 +1839,10 @@ pub fn UnionSubsetOf(
 pub inline fn oom_panic(_: Oom) noreturn {
     @branchHint(.cold);
     @panic("ERROR: The compiler ran out of memory :(");
+}
+
+fn str_eq(lhs: []const u8, rhs: []const u8) bool {
+    return std.mem.eql(u8, lhs, rhs);
 }
 
 test "sema snapshot tests" {

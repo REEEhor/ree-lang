@@ -710,6 +710,7 @@ pub const Ast = struct {
         /// Guaranteed to have the tag '.builtin_identifier'
         builtin_identifier: TokenId,
         args: []Node,
+        resolved_sema_function: sema_module.BuiltinFunction = undefined,
     };
 
     pub const FunctionCall = struct {
