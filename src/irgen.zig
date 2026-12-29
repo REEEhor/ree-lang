@@ -156,6 +156,9 @@ pub const IrGen = struct {
 
         irgen.sema.get_fn_ptr(function.id).as_ir_function = function;
         irgen.append_to(&irgen.ir.functions, function);
+        if (std.mem.eql(u8, function_name, "main")) {
+            irgen.ir.main_fn = function;
+        }
     }
 
     fn lower_function_body(irgen: *IrGen, function_id: ree.sema.FunctionId) InnerError!void {
@@ -520,6 +523,7 @@ pub const IrGen = struct {
 
 pub const Ir = struct {
     functions: std.ArrayList(*Function),
+    main_fn: ?*Function = null,
 
     pub const Function = struct {
         name: []const u8,

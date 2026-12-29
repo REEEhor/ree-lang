@@ -1,13 +1,14 @@
 const std = @import("std");
 
-const gen = @import("gen");
+const ree = @import("gen");
 
-const frontend = gen.frontend;
-const sema_module = gen.sema;
-const irgen_module = gen.irgen;
+const frontend = ree.frontend;
+const sema_module = ree.sema;
+const irgen_module = ree.irgen;
+const asgen_module = ree.asgen;
 //const codegen_module = gen.codegen;
 
-const FmtTerminal = gen.FmtTerminal;
+const FmtTerminal = ree.FmtTerminal;
 
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
@@ -101,12 +102,16 @@ pub fn main(init: std.process.Init) !void {
     };
 
     try stderr_terminal.writer.print("\n\n\nSemantic analysis:\n\n", .{});
+    try stderr_terminal.writer.flush();
 
     try sema.type_check();
 
     try stderr_terminal.writer.flush();
 
     try frontend.print_ast(gpa, stderr_terminal, ast, &sema);
+
+    try stderr_terminal.writer.print("\n\n\nLowering to IR:\n\n", .{});
+    try stderr_terminal.writer.flush();
 
     var ir_gen = irgen_module.IrGen{
         .arena = static_arena.allocator(),
@@ -116,11 +121,24 @@ pub fn main(init: std.process.Init) !void {
         .ast = ast,
     };
 
-    try stderr_terminal.writer.print("\n\n\nLowering to IR:\n\n", .{});
-
     try ir_gen.do_lowering();
     const ir = ir_gen.ir;
     try irgen_module.print_ir(ir, stderr_terminal);
+
+    try stderr_terminal.writer.print("\n\n\nGenerating assembly:\n\n", .{});
+    try stderr_terminal.writer.flush();
+
+    var asgen = asgen_module.AsGen{
+        .arena = static_arena.allocator(),
+        .generated_functions = .empty,
+        .ir = ir,
+        .error_writer = stderr_terminal.writer,
+        .slot_offset_map = .init(static_arena.allocator()),
+    };
+
+    const assembly: asgen_module.Assembly = try asgen.generate_assembly();
+
+    try asgen_module.print_assembly(assembly, stdout_terminal);
 
     // var symbols_manager = irgen.SymbolManager{
     //     .gpa = static_arena.allocator(),
@@ -178,8 +196,8 @@ pub fn main(init: std.process.Init) !void {
 
 comptime {
     // Force static analysis
-    for (std.meta.declarations(gen)) |decl| {
-        _ = &@field(gen, decl.name);
+    for (std.meta.declarations(ree)) |decl| {
+        _ = &@field(ree, decl.name);
     }
 }
 

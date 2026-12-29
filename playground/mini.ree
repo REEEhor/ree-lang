@@ -1,8 +1,11 @@
 
-    main :: fn() @TypeOf(10) {
-        x : @TypeOf(20) = 40;
-        @println(x + 50);
-        @exit(@size_of(@TypeOf(60)));
+    // main :: fn() @TypeOf(10) {
+    //     x : @TypeOf(20) = 40;
+    //     @println(x + 50);
+    //     @exit(@size_of(@TypeOf(60)));
+    // }
+
+
+    main :: fn() {
+        
     }
-
-

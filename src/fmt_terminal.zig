@@ -14,6 +14,10 @@ pub const FmtTerminal = struct {
         try t.as_std_terminal().setColor(color);
     }
 
+    pub fn println(t: FmtTerminal) !void {
+        try t.writer.writeAll("\n");
+    }
+
     /// Usage:
     /// ```zig
     ///     const num: i32 = 3;
