@@ -15,6 +15,7 @@ pub const AsGen = struct {
     error_writer: *std.Io.Writer,
     slot_offset_map: std.AutoHashMap(*Ir.Slot, i64),
     current_function: *Assembly.Function = undefined,
+    first_function_register_TODO_remove_this: Ir.Register = undefined,
     symbol_map: std.StringArrayHashMapUnmanaged(void) = .empty,
 
     pub fn generate_assembly(asgen: *AsGen) !Assembly {
@@ -28,8 +29,7 @@ pub const AsGen = struct {
         asgen.emit_instruction(.{ .xor = .{ .dest = .ebp, .operand = .ebp } });
         asgen.emit_instruction(.{ .call = .{ .symbol = asgen.get_symbol("ree.main") } });
 
-        // asgen.emit_instruction(.{ .mov = .{ .dest = .rdi, .src = .rax } }); // Set the main's return value as the exit code
-        asgen.emit_instruction(.{ .mov = .{ .dest = .rdi, .src = .imm(42) } });
+        asgen.emit_instruction(.{ .mov = .{ .dest = .rdi, .src = .rax } }); // Set the main's return value as the exit code
 
         asgen.emit_instruction(.{ .mov = .{ .dest = .eax, .src = .imm(60) } }); // 60 = syscall for exit
         asgen.emit_instruction(.syscall);
@@ -72,6 +72,9 @@ pub const AsGen = struct {
         defer asgen.current_function = undefined;
         const saved_functions_len = asgen.generated_functions.items.len;
         assert(asgen.generated_functions.items.len == saved_functions_len);
+
+        asgen.first_function_register_TODO_remove_this = ir_function.smallest_register;
+        defer asgen.first_function_register_TODO_remove_this = undefined;
 
         // Handle stack slots allocation
 
@@ -130,13 +133,39 @@ pub const AsGen = struct {
 
     fn generate_ret(asgen: *AsGen, ret: Ir.Instruction.Ret) !void {
         if (ret.return_value) |return_value| {
-            _ = return_value;
-            return asgen.todo("Generate return instruction when it has a return value.", .{});
+            // Set the return value
+            switch (return_value) {
+                .register => |register| {
+                    const source = try asgen.operand_from_ir_register(register);
+                    asgen.emit_instruction(.{ .mov = .{ .dest = .rax, .src = source } });
+                },
+                .int_constant => |int_constant| {
+                    asgen.emit_instruction(.{ .mov = .{ .dest = .rax, .src = .imm(int_constant) } });
+                },
+                .slot_address => |slot| {
+                    const offset = asgen.slot_offset_map.get(slot).?;
+                    asgen.emit_instruction(.{ .mov = .{ .dest = .rax, .src = .mem(.rbp, offset) } });
+                },
+            }
         }
 
+        // Pop locals from the stack by setting the stack pointer to the base pointer
         asgen.emit_instruction(.{ .mov = .{ .dest = .rsp, .src = .rbp } });
+        // Restore the previuos base pointer
         asgen.emit_instruction(.{ .pop = .{ .operand = .rbp } });
         asgen.emit_instruction(.ret);
+    }
+
+    fn operand_from_ir_register(asgen: *AsGen, ir_register: Ir.Register) !Assembly.Instruction.Operand {
+        const index = asgen.first_function_register_TODO_remove_this.index - ir_register.index;
+        if (!(8 <= index and index <= 15)) {
+            return asgen.todo("Ir register index too large: {d}", .{index});
+        }
+        const register = Assembly.Register{
+            .id = @enumFromInt(index),
+            .width = .@"64",
+        };
+        return register.as_operand();
     }
 
     fn emit_instruction(asgen: *AsGen, instruction: Assembly.Instruction) void {
@@ -276,42 +305,46 @@ pub const Assembly = struct {
                 return .{ .immediate = value };
             }
 
-            // zig fmt: off
-            pub const eax     = RegisterId.ax   .of_width(.@"32").as_operand();
-            pub const ecx     = RegisterId.cx   .of_width(.@"32").as_operand();
-            pub const edx     = RegisterId.dx   .of_width(.@"32").as_operand();
-            pub const ebx     = RegisterId.bx   .of_width(.@"32").as_operand();
-            pub const esp     = RegisterId.sp   .of_width(.@"32").as_operand();
-            pub const esi     = RegisterId.si   .of_width(.@"32").as_operand();
-            pub const edi     = RegisterId.di   .of_width(.@"32").as_operand();
-            pub const ebp     = RegisterId.bp   .of_width(.@"32").as_operand();
-            pub const eip     = RegisterId.ip   .of_width(.@"32").as_operand();
-            pub const @"r8d"  = RegisterId.@"8" .of_width(.@"32").as_operand();
-            pub const @"r9d"  = RegisterId.@"9" .of_width(.@"32").as_operand();
-            pub const @"r10d" = RegisterId.@"10".of_width(.@"32").as_operand();
-            pub const @"r11d" = RegisterId.@"11".of_width(.@"32").as_operand();
-            pub const @"r12d" = RegisterId.@"12".of_width(.@"32").as_operand();
-            pub const @"r13d" = RegisterId.@"13".of_width(.@"32").as_operand();
-            pub const @"r14d" = RegisterId.@"14".of_width(.@"32").as_operand();
-            pub const @"r15d" = RegisterId.@"15".of_width(.@"32").as_operand();
+            pub fn mem(register: Register, offset: i64) Operand {
+                return .{ .memory = .{ .register = register, .offset = offset } };
+            }
 
-            pub const rax   = RegisterId.ax   .of_width(.@"64").as_operand();
-            pub const rcx   = RegisterId.cx   .of_width(.@"64").as_operand();
-            pub const rdx   = RegisterId.dx   .of_width(.@"64").as_operand();
-            pub const rbx   = RegisterId.bx   .of_width(.@"64").as_operand();
-            pub const rsp   = RegisterId.sp   .of_width(.@"64").as_operand();
-            pub const rsi   = RegisterId.si   .of_width(.@"64").as_operand();
-            pub const rdi   = RegisterId.di   .of_width(.@"64").as_operand();
-            pub const rbp   = RegisterId.bp   .of_width(.@"64").as_operand();
-            pub const rip   = RegisterId.ip   .of_width(.@"64").as_operand();
-            pub const @"r8"  = RegisterId.@"8" .of_width(.@"64").as_operand();
-            pub const @"r9"  = RegisterId.@"9" .of_width(.@"64").as_operand();
-            pub const @"r10" = RegisterId.@"10".of_width(.@"64").as_operand();
-            pub const @"r11" = RegisterId.@"11".of_width(.@"64").as_operand();
-            pub const @"r12" = RegisterId.@"12".of_width(.@"64").as_operand();
-            pub const @"r13" = RegisterId.@"13".of_width(.@"64").as_operand();
-            pub const @"r14" = RegisterId.@"14".of_width(.@"64").as_operand();
-            pub const @"r15" = RegisterId.@"15".of_width(.@"64").as_operand();
+            // zig fmt: off
+            pub const eax     = Register.eax.as_operand();
+            pub const ecx     = Register.ecx.as_operand();
+            pub const edx     = Register.edx.as_operand();
+            pub const ebx     = Register.ebx.as_operand();
+            pub const esp     = Register.esp.as_operand();
+            pub const esi     = Register.esi.as_operand();
+            pub const edi     = Register.edi.as_operand();
+            pub const ebp     = Register.ebp.as_operand();
+            pub const eip     = Register.eip.as_operand();
+            pub const @"r8d"  = Register.@"r8d".as_operand();
+            pub const @"r9d"  = Register.@"r9d".as_operand();
+            pub const @"r10d" = Register.@"r10d".as_operand();
+            pub const @"r11d" = Register.@"r11d".as_operand();
+            pub const @"r12d" = Register.@"r12d".as_operand();
+            pub const @"r13d" = Register.@"r13d".as_operand();
+            pub const @"r14d" = Register.@"r14d".as_operand();
+            pub const @"r15d" = Register.@"r15d".as_operand();
+
+            pub const rax   = Register.rax.as_operand();
+            pub const rcx   = Register.rcx.as_operand();
+            pub const rdx   = Register.rdx.as_operand();
+            pub const rbx   = Register.rbx.as_operand();
+            pub const rsp   = Register.rsp.as_operand();
+            pub const rsi   = Register.rsi.as_operand();
+            pub const rdi   = Register.rdi.as_operand();
+            pub const rbp   = Register.rbp.as_operand();
+            pub const rip   = Register.rip.as_operand();
+            pub const @"r8"  = Register.@"r8".as_operand();
+            pub const @"r9"  = Register.@"r9".as_operand();
+            pub const @"r10" = Register.@"r10".as_operand();
+            pub const @"r11" = Register.@"r11".as_operand();
+            pub const @"r12" = Register.@"r12".as_operand();
+            pub const @"r13" = Register.@"r13".as_operand();
+            pub const @"r14" = Register.@"r14".as_operand();
+            pub const @"r15" = Register.@"r15".as_operand();
             // zig fmt: on
 
             pub fn format(operand: Operand, w: *std.Io.Writer) !void {
@@ -344,6 +377,45 @@ pub const Assembly = struct {
     pub const Register = struct {
         id: RegisterId,
         width: RegisterWidth,
+
+        // zig fmt: off
+        pub const eax     = RegisterId.ax   .of_width(.@"32");
+        pub const ecx     = RegisterId.cx   .of_width(.@"32");
+        pub const edx     = RegisterId.dx   .of_width(.@"32");
+        pub const ebx     = RegisterId.bx   .of_width(.@"32");
+        pub const esp     = RegisterId.sp   .of_width(.@"32");
+        pub const esi     = RegisterId.si   .of_width(.@"32");
+        pub const edi     = RegisterId.di   .of_width(.@"32");
+        pub const ebp     = RegisterId.bp   .of_width(.@"32");
+        pub const eip     = RegisterId.ip   .of_width(.@"32");
+        pub const @"r8d"  = RegisterId.@"8" .of_width(.@"32");
+        pub const @"r9d"  = RegisterId.@"9" .of_width(.@"32");
+        pub const @"r10d" = RegisterId.@"10".of_width(.@"32");
+        pub const @"r11d" = RegisterId.@"11".of_width(.@"32");
+        pub const @"r12d" = RegisterId.@"12".of_width(.@"32");
+        pub const @"r13d" = RegisterId.@"13".of_width(.@"32");
+        pub const @"r14d" = RegisterId.@"14".of_width(.@"32");
+        pub const @"r15d" = RegisterId.@"15".of_width(.@"32");
+
+        pub const rax   = RegisterId.ax   .of_width(.@"64");
+        pub const rcx   = RegisterId.cx   .of_width(.@"64");
+        pub const rdx   = RegisterId.dx   .of_width(.@"64");
+        pub const rbx   = RegisterId.bx   .of_width(.@"64");
+        pub const rsp   = RegisterId.sp   .of_width(.@"64");
+        pub const rsi   = RegisterId.si   .of_width(.@"64");
+        pub const rdi   = RegisterId.di   .of_width(.@"64");
+        pub const rbp   = RegisterId.bp   .of_width(.@"64");
+        pub const rip   = RegisterId.ip   .of_width(.@"64");
+        pub const @"r8"  = RegisterId.@"8" .of_width(.@"64");
+        pub const @"r9"  = RegisterId.@"9" .of_width(.@"64");
+        pub const @"r10" = RegisterId.@"10".of_width(.@"64");
+        pub const @"r11" = RegisterId.@"11".of_width(.@"64");
+        pub const @"r12" = RegisterId.@"12".of_width(.@"64");
+        pub const @"r13" = RegisterId.@"13".of_width(.@"64");
+        pub const @"r14" = RegisterId.@"14".of_width(.@"64");
+        pub const @"r15" = RegisterId.@"15".of_width(.@"64");
+        // zig fmt: on
+
         pub fn as_operand(register: Register) Instruction.Operand {
             return .{ .register = register };
         }

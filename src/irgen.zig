@@ -114,7 +114,7 @@ pub const IrGen = struct {
                 switch (parameter_type.*) {
                     .i64,
                     .bool,
-                    => irgen.append_to(&ir_parameters, irgen.new_register()),
+                    => irgen.append_to(&ir_parameters, irgen.new_register_in_current_function()),
 
                     .never,
                     => {},
@@ -314,7 +314,7 @@ pub const IrGen = struct {
             },
             .read_char => |arg| {
                 const address = try irgen.lower_expression(arg) orelse return null;
-                const result_register = irgen.new_register();
+                const result_register = irgen.new_register_in_current_function();
                 irgen.emit_instruction(.{ .read_char = .{ .result = result_register, .address = address.value } });
                 return result_register.as_lowered_expr();
             },
@@ -393,7 +393,7 @@ pub const IrGen = struct {
             .bit_xor,
             => |ast_op_kind| {
                 const op_kind = comptime std.meta.stringToEnum(Ir.BinaryOpKind, @tagName(ast_op_kind)).?;
-                const result_register = irgen.new_register();
+                const result_register = irgen.new_register_in_current_function();
                 irgen.emit_instruction(.{ .binary_op = .{
                     .kind = op_kind,
                     .lhs = lhs.value,
@@ -418,14 +418,21 @@ pub const IrGen = struct {
         }
     }
 
-    fn new_register(irgen: *IrGen) Ir.Register {
+    fn new_register_in_current_function(irgen: *IrGen) Ir.Register {
         irgen.next_register_index += 1;
-        return .{ .index = irgen.next_register_index - 1 };
+        const register = Ir.Register{ .index = irgen.next_register_index - 1 };
+        if (irgen.current_function.smallest_register == irgen.current_function.largest_register_exclusive) {
+            irgen.current_function.smallest_register = register;
+            irgen.current_function.largest_register_exclusive = register.plus(1);
+        } else {
+            irgen.current_function.largest_register_exclusive.index += 1;
+        }
+        return register;
     }
 
     fn emit_read_operation(irgen: *IrGen, address: Ir.Value, typ: *Type) LoweredExpr {
         if (typ.size() == 0) return .zero_sized;
-        const result_register = irgen.new_register();
+        const result_register = irgen.new_register_in_current_function();
         irgen.emit_instruction(.{ .load = .{ .result = result_register, .address = address } });
         return result_register.as_lowered_expr();
     }
@@ -531,6 +538,12 @@ pub const Ir = struct {
         slots: std.ArrayList(*Slot),
         basic_blocks: std.ArrayList(*BasicBlock),
         parameters: std.ArrayList(Register),
+        smallest_register: Ir.Register = .{ .index = 0 },
+        largest_register_exclusive: Ir.Register = .{ .index = 0 },
+        //  TODO: fix this to report the actual number of registers and not the range
+        pub fn required_ir_register_range_TODO_this_is_only_a_range(function: Function) u64 {
+            return function.largest_register_exclusive.index - function.smallest_register;
+        }
     };
 
     pub const BasicBlock = struct {
@@ -644,6 +657,9 @@ pub const Ir = struct {
         }
         pub fn as_lowered_expr(register: Register) IrGen.LoweredExpr {
             return .from(.from(register));
+        }
+        pub fn plus(register: Register, amount: u64) Register {
+            return .{ .index = register.index + amount };
         }
         pub fn format(register: Register, w: *std.Io.Writer) std.Io.Writer.Error!void {
             try w.print("Ř{d}", .{register.index});
